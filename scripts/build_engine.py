@@ -131,6 +131,11 @@ def main():
     base = ROOT / "Build" / args.sdk
     prefix = base / "prefix"
     logs = base / "logs"
+    if android and not args.deps_only:
+        from package_engine import android_build_manifest, android_build_stamp, android_source_revision, collect_archives
+        stamp = android_build_stamp(base)
+        stamp.unlink(missing_ok=True)
+        revision = android_source_revision(ROOT)
     logs.mkdir(parents=True, exist_ok=True)
     if android:
         common = cmake_common_args(ndk, args.sdk, prefix)
@@ -301,6 +306,11 @@ def main():
     with (logs / "engine.log").open("w") as log:
         run([cmake, "-S", ROOT / "Core", "-B", base / "orca-engine", *common], env=env, log=log)
         run([cmake, "--build", base / "orca-engine", "--parallel", args.jobs], env=env, log=log)
+    if android:
+        if android_source_revision(ROOT) != revision:
+            raise ValueError("Core revision changed during the Android build.")
+        manifest = android_build_manifest(base, revision, ANDROID_SDKS[args.sdk]["abi"], collect_archives(base))
+        stamp.write_text(json.dumps(manifest) + "\n", encoding="utf-8")
     print(f"Engine built for {args.sdk}", flush=True)
 
 if __name__ == "__main__":

@@ -22,6 +22,7 @@ def space_free_root(root: Path) -> Path:
     return link
 
 ANDROID_API = 26
+ANDROID_NDK_VERSION = "28.2.13676358"
 
 ANDROID_SDKS = {
     "android-arm64": {
@@ -47,21 +48,22 @@ def is_android_sdk(sdk: str) -> bool:
     return sdk in ANDROID_SDKS
 
 
-def _version_key(name: str):
-    parts = []
-    for token in name.split("."):
-        try:
-            parts.append((0, int(token)))
-        except ValueError:
-            parts.append((1, token))
-    return parts
+def is_pinned_ndk(path: Path) -> bool:
+    properties = path / "source.properties"
+    if not (path / "build/cmake/android.toolchain.cmake").is_file() or not properties.is_file():
+        return False
+    for line in properties.read_text(encoding="utf-8").splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key.strip() == "Pkg.Revision":
+            return value.strip() == ANDROID_NDK_VERSION
+    return False
 
 
 def find_ndk() -> Path:
     for var in ("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "NDK_HOME"):
         val = os.environ.get(var)
-        if val and (Path(val) / "build/cmake/android.toolchain.cmake").is_file():
-            return Path(val)
+        if val and is_pinned_ndk(Path(val)):
+            return Path(val).resolve()
 
     sdk_candidates = []
     for var in ("ANDROID_SDK_ROOT", "ANDROID_HOME"):
@@ -74,21 +76,12 @@ def find_ndk() -> Path:
     ])
 
     for sdk_root in sdk_candidates:
-        ndk_dir = sdk_root / "ndk"
-        if ndk_dir.is_dir():
-            versions = [
-                p for p in ndk_dir.iterdir()
-                if p.is_dir() and (p / "build/cmake/android.toolchain.cmake").is_file()
-            ]
-            if versions:
-                versions.sort(key=lambda p: _version_key(p.name), reverse=True)
-                return versions[0]
-        legacy = sdk_root / "ndk-bundle"
-        if (legacy / "build/cmake/android.toolchain.cmake").is_file():
-            return legacy
+        for path in (sdk_root / "ndk" / ANDROID_NDK_VERSION, sdk_root / "ndk-bundle"):
+            if is_pinned_ndk(path):
+                return path.resolve()
 
     raise RuntimeError(
-        "Android NDK not found. Install NDK 27+ in Android Studio or set ANDROID_NDK_HOME."
+        f"Android NDK {ANDROID_NDK_VERSION} not found. Install this revision or set ANDROID_NDK_HOME."
     )
 
 

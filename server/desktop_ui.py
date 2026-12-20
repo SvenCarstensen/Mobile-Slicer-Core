@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageTk
 import qrcode
 
 TITLE = "Mobile Slicer Helper"
+UI_TEST_ADDRESSES = ("192.0.2.1", "198.51.100.1")  # Display-only documentation addresses.
 
 STRINGS = {
     "en": {
@@ -163,18 +164,20 @@ def update_list(listing, rows):
 
 
 class Window:
-    def __init__(self, root, start, background):
+    def __init__(self, root, start, background, *, ui_test=False):
         self.root = root
         self.start = start
         self.background = background
+        self.ui_test = ui_test
         self.runtime = None
         self.pair_window = None
         self.tray = None
         self.tray_ready = False
         self.events = queue.SimpleQueue()
         self.stopping = threading.Event()
+        self.service_failed = False
         self.strings = system_strings()
-        self.result = 0
+        self.result = 1 if ui_test else 0
         self.qr_current = None
         self.qr_image = None
         self.root.title(TITLE)
@@ -204,12 +207,15 @@ class Window:
         if getattr(sys, "frozen", False):
             import desktop_login
 
-            self.login_enabled = tk.BooleanVar(root, value=desktop_login.enabled())
-            ttk.Checkbutton(content, text=self.strings["login"], variable=self.login_enabled,
-                            command=self._toggle_login).grid(row=8, column=0, sticky="w", pady=(0, 6))
+            self.login_enabled = tk.BooleanVar(root, value=False if ui_test else desktop_login.enabled())
+            login = ttk.Checkbutton(content, text=self.strings["login"], variable=self.login_enabled)
+            login.configure(state="disabled" if ui_test else "normal", command=None if ui_test else self._toggle_login)
+            login.grid(row=8, column=0, sticky="w", pady=(0, 6))
         ttk.Label(content, text=self.strings["close_note"], wraplength=415).grid(row=9, column=0, sticky="w")
-        ttk.Button(content, text=self.strings["stop"], command=self._stop).grid(row=10, column=0, sticky="w", pady=(8, 0))
-        self._create_tray()
+        self.stop_button = ttk.Button(content, text=self.strings["stop"], command=self._stop)
+        self.stop_button.grid(row=10, column=0, sticky="w", pady=(8, 0))
+        if not ui_test:
+            self._create_tray()
         if background:
             self.root.after_idle(self.root.iconify)
         self.thread = threading.Thread(target=self._serve)
@@ -244,6 +250,7 @@ class Window:
                 self.events.put(("ready", runtime))
                 self.stopping.wait()
         except (OSError, ValueError, RuntimeError):
+            self.service_failed = True
             self.events.put(("error", None))
 
     def _refresh(self):
@@ -269,8 +276,9 @@ class Window:
                 self._stop()
                 return
             elif event == "error":
-                self.root.deiconify()
-                messagebox.showerror(TITLE, self.strings["startup_error"], parent=self.root)
+                if not self.ui_test:
+                    self.root.deiconify()
+                    messagebox.showerror(TITLE, self.strings["startup_error"], parent=self.root)
                 self.result = 1
                 self._stop()
                 return
@@ -283,10 +291,11 @@ class Window:
         self.status.configure(text=self.strings["ready"] if progress is None else
                               self.strings["slicing"].format(progress=round(progress * 100)))
         discovery = self.runtime.discovery
+        addresses = self._addresses()
         network = ""
-        if not discovery.addresses:
+        if not addresses:
             network = self.strings["offline"]
-        elif not discovery.advertised:
+        elif discovery is not None and not discovery.advertised:
             network = self.strings["discovery"]
         self.network.configure(text=network)
         pending = self.runtime.pairings.requests()
@@ -298,8 +307,14 @@ class Window:
         if self.pair_window is not None:
             update_list(self.requests, {identifier: (address, code) for identifier, code, address in pending})
             self.pair_message.configure(text=self.strings["match"] if pending else self.strings["waiting"])
-            self._update_qr(discovery.addresses)
+            self._update_qr(addresses)
         self._update_buttons()
+
+    def _addresses(self):
+        if self.ui_test:
+            return UI_TEST_ADDRESSES
+        discovery = self.runtime.discovery
+        return () if discovery is None else discovery.addresses
 
     def _update_buttons(self):
         self.remove.configure(state="normal" if self.devices.selection() else "disabled")
@@ -334,7 +349,7 @@ class Window:
         self.qr_message.grid(row=4, column=0, columnspan=2, sticky="w")
         self.address = ttk.Combobox(content, state="readonly", width=24)
         self.address.grid(row=5, column=0, columnspan=2, pady=(8, 0))
-        self.address.bind("<<ComboboxSelected>>", lambda *_: self._update_qr(self.runtime.discovery.addresses))
+        self.address.bind("<<ComboboxSelected>>", lambda *_: self._update_qr(self._addresses()))
         self.qr = ttk.Label(content)
         self.qr.grid(row=6, column=0, columnspan=2, pady=(8, 0))
         self._update_status()
@@ -403,6 +418,8 @@ class Window:
             self.root.iconify()
 
     def _stop(self):
+        if self.stopping.is_set():
+            return
         self.stopping.set()
         try:
             if self.tray is not None:
@@ -411,13 +428,59 @@ class Window:
             self.root.destroy()
 
 
-def show(start, background=False):
+def _exercise(window):
+    if window.runtime is None:
+        window.root.after(100, _exercise, window)
+        return
+    pairing = window.runtime.pairings
+    identifier = pairing.start("127.0.0.1")
+    code = pairing.requests()[0][1]
+    window.connect_button.invoke()
+    window.root.update_idletasks()
+    if (window.pair_window is None or window.qr_image is None or window.qr_image.width() < 1
+            or window.qr_current != UI_TEST_ADDRESSES[0] or window.requests.set(identifier, "code") != code):
+        raise RuntimeError("The pairing window did not show the QR code and confirmation code.")
+    first_image = window.qr_image
+    window.address.current(1)
+    window.address.event_generate("<<ComboboxSelected>>")
+    if window.qr_current != UI_TEST_ADDRESSES[1] or window.qr_image is first_image:
+        raise RuntimeError("The pairing QR code did not update for the selected address.")
+    window.requests.selection_set(identifier)
+    window._update_buttons()
+    window.approve.invoke()
+    token = pairing.poll(identifier)
+    window._update_status()
+    if token is None or not pairing.authorized(token) or len(window.devices.get_children()) != 1:
+        raise RuntimeError("The connected device did not appear after approval.")
+    window.devices.selection_set(window.devices.get_children()[0])
+    window._update_buttons()
+    window.remove.invoke()
+    if pairing.authorized(token) or window.devices.get_children():
+        raise RuntimeError("The connected device did not disappear after removal.")
+    window.result = 0
+    window.stop_button.invoke()
+
+
+def show(start, background=False, *, ui_test=False):
     try:
         locale.setlocale(locale.LC_TIME, "")
     except locale.Error:
         pass
     root = tk.Tk()
-    window = Window(root, start, background)
+    window = Window(root, start, background, ui_test=ui_test)
+    if ui_test:
+        def fail(_kind=None, error=None, _traceback=None):
+            if window.stopping.is_set():
+                return
+            if sys.stderr is not None:
+                timeout = "Startup timed out." if window.runtime is None else "The pairing controls timed out."
+                print(f"Mobile Slicer Helper UI test failed. {error or timeout}", file=sys.stderr)
+            window.result = 1
+            window._stop()
+
+        root.report_callback_exception = fail
+        root.after(100, _exercise, window)
+        root.after(20_000, fail)
     if sys.platform == "darwin":
         root.createcommand("::tk::mac::Quit", window._stop)
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -427,4 +490,4 @@ def show(start, background=False):
     finally:
         window.stopping.set()
         window.thread.join()
-    return window.result
+    return 1 if ui_test and window.service_failed else window.result

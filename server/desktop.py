@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import signal
 import socket
+from socketserver import TCPServer
 import ssl
 import subprocess
 import sys
@@ -107,7 +108,9 @@ class DesktopServer(SlicerHTTPServer):
     def server_bind(self):
         if os.name == "nt":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # HTTPServer performs a reverse DNS lookup here. The helper manages discovery explicitly.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
     def verify_request(self, request, address):
         if self.loopback_only:
@@ -314,6 +317,13 @@ def self_test(payload):
             request("GET", "/v1/health", 401, token=token)
 
 
+def ui_test(payload):
+    from desktop_ui import show
+
+    with tempfile.TemporaryDirectory(prefix="mobile-slicer-ui-test-") as temporary:
+        return show(lambda: running(payload, Path(temporary), 0, loopback_only=True), ui_test=True)
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--worker":
         from worker import main as worker_main
@@ -324,6 +334,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--self-test", action="store_true", help="run a private loopback HTTPS test")
+    modes.add_argument("--ui-test", action="store_true", help="exercise the graphical interface with temporary state")
     modes.add_argument("--headless", action="store_true", help="run without a graphical interface")
     modes.add_argument("--background", action="store_true", help="start with the status window minimized")
     parser.add_argument("--payload", type=Path, help="use a staged payload for development")
@@ -345,6 +356,11 @@ def main():
         if sys.stdout is not None:
             print("Mobile Slicer Helper self-test passed.", flush=True)
         return 0
+    if args.ui_test:
+        result = ui_test(Payload(payload))
+        if result == 0 and sys.stdout is not None:
+            print("Mobile Slicer Helper UI test passed.", flush=True)
+        return result
     root = args.state_dir or state_directory()
     if args.headless:
         stopping = threading.Event()

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -103,8 +104,12 @@ class DesktopTransportTest(unittest.TestCase):
                             return json.loads(data)
                         return data
 
-            with running(payload, state, 0, loopback_only=True) as runtime:
+            with (
+                patch("socket.getfqdn", side_effect=AssertionError("Desktop bind must not reverse-resolve the address")),
+                running(payload, state, 0, loopback_only=True) as runtime,
+            ):
                 fingerprint = runtime.fingerprint
+                self.assertEqual(runtime.server.server_name, "127.0.0.1")
                 request(runtime, "GET", "/v1/health", 401)
                 self.assertEqual(request(runtime, "GET", "/v1/source", 200), source)
                 request(runtime, "POST", "/v1/pair/start", 400, body=b"unexpected")
