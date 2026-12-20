@@ -20,6 +20,9 @@ jobs:
     runs-on: ${{ matrix.target == 'windows-x64' && 'windows-2022' || matrix.target == 'macos-arm64' && 'macos-15' || matrix.target == 'linux-arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 275
     steps:
+      - name: Keep source and patch files in their upstream line format
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           submodules: true

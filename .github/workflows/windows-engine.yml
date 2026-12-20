@@ -10,6 +10,9 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 180
     steps:
+      - name: Keep source and patch files in their upstream line format
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
           submodules: true

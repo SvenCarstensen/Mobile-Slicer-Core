@@ -82,7 +82,11 @@ def fetch(name):
             patch_file = (ORCA if name in ORCA_PACKAGES else UPSTREAM) / "deps" / name / patch
             if os.name == "nt":
                 env = dict(os.environ, GIT_CEILING_DIRECTORIES=(ROOT / "Build").as_posix())
-                run(["git", "apply", patch_file], cwd=destination, env=env)
+                # Windows Git may check out vendor patches as CRLF. Tar sources
+                # use LF. Normalize only the patch stream and keep strict matching.
+                subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "-"],
+                               input=patch_file.read_bytes().replace(b"\r\n", b"\n"),
+                               cwd=destination, env=env, check=True)
             else:
                 run(["patch", "-p1", "--forward", "-i", patch_file], cwd=destination)
         (destination / ".ipad-prepared").write_text(digest)

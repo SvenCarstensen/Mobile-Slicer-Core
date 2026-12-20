@@ -26,6 +26,37 @@ runs:
           Build/windows-x64/deps/install/usr/local
           Build/windows-x64/prefix
           Build/windows-x64/dependencies.sha256
+    - name: Cache the upstream prefix separately from the bridge adapters
+      id: upstream
+      if: steps.deps.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}-upstream
+        path: |
+          Build/windows-x64/deps/install/usr/local
+          Build/windows-x64/dependency-build.sha256
+          Build/windows-x64/upstream.sha256
+    - name: Build upstream engine dependencies
+      if: steps.deps.outputs.cache-hit != 'true' && steps.upstream.outputs.cache-hit != 'true'
+      shell: cmd
+      working-directory: ${{ github.workspace }}
+      env:
+        BUILD_JOBS: ${{ inputs.jobs }}
+        PYTHONUTF8: '1'
+      run: |
+        call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+        if errorlevel 1 exit /b 1
+        python scripts\build_desktop_windows.py --stage upstream --jobs "%BUILD_JOBS%"
+    - name: Save upstream inputs before compiling adapters
+      id: upstream_save
+      if: steps.deps.outputs.cache-hit != 'true' && steps.upstream.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}-upstream
+        path: |
+          Build/windows-x64/deps/install/usr/local
+          Build/windows-x64/dependency-build.sha256
+          Build/windows-x64/upstream.sha256
     - name: Build Windows dependencies
       if: steps.deps.outputs.cache-hit != 'true'
       shell: cmd

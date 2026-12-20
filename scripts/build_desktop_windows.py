@@ -131,7 +131,7 @@ def stage_runtime(bridge, prefix, runtime, dumpbin, redist_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
-    parser.add_argument("--stage", choices=("all", "dependencies", "bridge", "cache-key"),
+    parser.add_argument("--stage", choices=("all", "upstream", "dependencies", "bridge", "cache-key"),
                         default="all")
     args = parser.parse_args()
     if platform.system() != "Windows" or os.environ.get("VSCMD_ARG_TGT_ARCH") != "x64":
@@ -166,7 +166,7 @@ def main():
     stamp = base / "dependencies.sha256"
     installed = (stamp.is_file() and stamp.read_text(encoding="ascii").strip() == key
                  and prefix.is_dir() and ssl_prefix.is_dir())
-    if args.stage in ("all", "dependencies") and not installed:
+    if args.stage in ("all", "upstream", "dependencies") and not installed:
         base.mkdir(parents=True, exist_ok=True)
         stamp.unlink(missing_ok=True)
         pending = base / "dependency-build.sha256"
@@ -176,7 +176,16 @@ def main():
                 if directory.is_dir():
                     shutil.rmtree(directory)
             pending.write_text(f"{key}\n", encoding="ascii")
-        build_dependencies(cmake, base, args.jobs)
+        # Check source pins and patch compatibility before compiling Open CASCADE.
+        for name in ("Assimp", "FREETYPE"):
+            fetch(name)
+        upstream_stamp = base / "upstream.sha256"
+        if not (prefix.is_dir() and upstream_stamp.is_file()
+                and upstream_stamp.read_text(encoding="ascii").strip() == key):
+            build_dependencies(cmake, base, args.jobs)
+            upstream_stamp.write_text(key, encoding="ascii")
+        if args.stage == "upstream":
+            return
         for name in ("Assimp", "FREETYPE"):
             build_bridge_dependency(cmake, base, prefix, name, args.jobs)
         run([sys.executable, "-X", "utf8", ROOT / "scripts/build_network.py", "--sdk", "windows-x64",
@@ -185,7 +194,7 @@ def main():
         installed = True
     if not installed:
         parser.error("The installed Windows dependencies do not match this build. Run --stage dependencies first.")
-    if args.stage == "dependencies":
+    if args.stage in ("upstream", "dependencies"):
         print(f"Windows engine dependencies: {prefix}")
         return
 
