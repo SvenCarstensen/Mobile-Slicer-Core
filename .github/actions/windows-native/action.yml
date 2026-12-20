@@ -1,0 +1,58 @@
+name: Build the Windows x64 native engine
+description: Reuse the exact installed dependency prefix and compile the Windows C ABI bridge.
+inputs:
+  jobs:
+    description: Number of parallel compiler jobs
+    default: '4'
+runs:
+  using: composite
+  steps:
+    - name: Identify the Windows dependencies and toolchain
+      id: fingerprint
+      shell: cmd
+      working-directory: ${{ github.workspace }}
+      env:
+        PYTHONUTF8: '1'
+      run: |
+        call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+        if errorlevel 1 exit /b 1
+        python scripts\build_desktop_windows.py --stage cache-key
+    - name: Restore installed dependency prefixes
+      id: deps
+      uses: actions/cache/restore@v4
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}
+        path: |
+          Build/windows-x64/deps/install/usr/local
+          Build/windows-x64/prefix
+          Build/windows-x64/dependencies.sha256
+    - name: Build Windows dependencies
+      if: steps.deps.outputs.cache-hit != 'true'
+      shell: cmd
+      working-directory: ${{ github.workspace }}
+      env:
+        BUILD_JOBS: ${{ inputs.jobs }}
+        PYTHONUTF8: '1'
+      run: |
+        call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+        if errorlevel 1 exit /b 1
+        python scripts\build_desktop_windows.py --stage dependencies --jobs "%BUILD_JOBS%"
+    - name: Save dependencies before building the bridge
+      if: steps.deps.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}
+        path: |
+          Build/windows-x64/deps/install/usr/local
+          Build/windows-x64/prefix
+          Build/windows-x64/dependencies.sha256
+    - name: Compile the Windows bridge and stage runtime DLLs
+      shell: cmd
+      working-directory: ${{ github.workspace }}
+      env:
+        BUILD_JOBS: ${{ inputs.jobs }}
+        PYTHONUTF8: '1'
+      run: |
+        call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+        if errorlevel 1 exit /b 1
+        python scripts\build_desktop_windows.py --stage bridge --jobs "%BUILD_JOBS%"

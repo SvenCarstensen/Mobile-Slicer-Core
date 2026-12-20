@@ -16,55 +16,39 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: windows-x64, os: windows-2022 }
-          - { target: macos-arm64, os: macos-15 }
-          - { target: linux-amd64, os: ubuntu-24.04 }
-          - { target: linux-arm64, os: ubuntu-24.04-arm }
-    runs-on: ${{ matrix.os }}
+        target: ${{ fromJSON(inputs.target == 'all' && '["windows-x64","macos-arm64","linux-amd64","linux-arm64"]' || format('["{0}"]', inputs.target)) }}
+    runs-on: ${{ matrix.target == 'windows-x64' && 'windows-2022' || matrix.target == 'macos-arm64' && 'macos-15' || matrix.target == 'linux-arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 275
     steps:
-      - name: Choose target
-        id: choose
-        if: inputs.target == 'all' || matrix.target == inputs.target
-        shell: bash
-        run: echo "build=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
-        if: steps.choose.outputs.build
         with:
           submodules: true
           persist-credentials: false
       - uses: actions/setup-python@v5
-        if: steps.choose.outputs.build
         with:
           python-version: '3.13'
       - name: Bundle matching source
-        if: steps.choose.outputs.build
         run: python packaging/source.py
       - name: Build and verify offline Ubuntu package
-        if: steps.choose.outputs.build && runner.os == 'Linux'
+        if: runner.os == 'Linux'
         run: |
           docker build --build-arg BUILD_JOBS=4 -t mobile-slicer-engine:local -f server/Engine.Dockerfile .
           docker build -f packaging/Linux.Dockerfile --output type=local,dest=Artifacts/ .
       - name: Set up desktop build tools
-        if: steps.choose.outputs.build && runner.os != 'Linux'
+        if: runner.os != 'Linux'
         run: python -m pip install -r packaging/requirements.txt
       - name: Compile and verify Apple Silicon installer
-        if: steps.choose.outputs.build && runner.os == 'macOS'
+        if: runner.os == 'macOS'
         run: |
           python -m pip install cmake ninja
           python scripts/build_engine.py --sdk macos-arm64 --jobs 3
           python server/tests/desktop_engine_smoke.py Build/macos-arm64/orca-engine/libplate_bambu.dylib
           python packaging/build.py --engine Build/macos-arm64/orca-engine/libplate_bambu.dylib
       - name: Compile Windows engine
-        if: steps.choose.outputs.build && runner.os == 'Windows'
-        shell: cmd
-        run: |
-          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          if errorlevel 1 exit /b 1
-          python scripts\build_desktop_windows.py --jobs 4
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-native
       - name: Verify the Windows engine, installer and installed app
-        if: steps.choose.outputs.build && runner.os == 'Windows'
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           if (!(Get-Command iscc -ErrorAction SilentlyContinue)) {
@@ -82,7 +66,6 @@ jobs:
           $check = Start-Process "$env:LOCALAPPDATA\Programs\Mobile Slicer Helper\Mobile Slicer Helper.exe" -ArgumentList '--self-test' -PassThru -Wait
           exit $check.ExitCode
       - uses: actions/upload-artifact@v4
-        if: steps.choose.outputs.build
         with:
           name: Mobile-Slicer-Helper-${{ matrix.target }}
           path: Artifacts/*

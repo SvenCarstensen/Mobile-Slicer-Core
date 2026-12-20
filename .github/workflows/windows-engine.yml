@@ -18,11 +18,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Compile the Core bridge and stage runtime DLLs
-        shell: cmd
-        run: |
-          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          if errorlevel 1 exit /b 1
-          python scripts\build_desktop_windows.py --jobs 4
+        uses: ./.github/actions/windows-native
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64-engine
