@@ -61,7 +61,7 @@ def main():
             run(['make', 'install_sw'], cwd=sf_build, env=ssl_env)
         elif windows:
             ssl_env = dict(os.environ, CC='cl', CXX='cl', RC='rc')
-            run(['perl', sf_src/'Configure', 'VC-WIN64A', 'no-asm', 'no-shared', 'no-tests', 'no-apps', 'no-module', 'no-legacy', f'--prefix={sf_prefix}', '--libdir=lib'], cwd=sf_build, env=ssl_env)
+            run(['perl', sf_src/'Configure', 'VC-WIN64A', 'no-asm', 'no-shared', 'no-tests', 'no-apps', 'no-module', 'no-legacy', f'--prefix={sf_prefix.as_posix()}', '--libdir=lib'], cwd=sf_build, env=ssl_env)
             run(['nmake'], cwd=sf_build, env=ssl_env)
             run(['nmake', 'install_sw'], cwd=sf_build, env=ssl_env)
         else:

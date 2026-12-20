@@ -20,6 +20,8 @@
 #include "libslic3r/Format/3mf.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
+#include <boost/nowide/cstdlib.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
 #include <miniz.h>
 #include <numeric>
@@ -206,8 +208,9 @@ static constexpr size_t max_tablet_metadata_bytes = 32 * 1024 * 1024;
 
 static void check_input_file(const std::string& path, size_t max_bytes) {
     std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error) ||
-        std::filesystem::file_size(path, error) > max_bytes || error)
+    const auto file = std::filesystem::u8path(path);
+    if (!std::filesystem::is_regular_file(file, error) ||
+        std::filesystem::file_size(file, error) > max_bytes || error)
         throw std::runtime_error("Input file is missing or exceeds the size limit.");
 }
 
@@ -278,7 +281,7 @@ static json read_tablet_project(ProjectZip& zip,const std::string& directory) {
         auto bytes=zip.read("Metadata/ipad-object-"+std::to_string(i)+".stl",max_input_bytes);
         check_tablet_mesh_budget(bytes, remaining_triangles);
         auto file=directory+"/object-"+std::to_string(i)+".stl";
-        std::ofstream out(file,std::ios::binary);out.write(bytes.data(),bytes.size());
+        boost::nowide::ofstream out(file,std::ios::binary);out.write(bytes.data(),bytes.size());
         if(!out) throw std::runtime_error("Could not unpack tablet project");
         auto item=entries[i];item["path"]=file;objects.push_back(item);
     }
@@ -315,13 +318,13 @@ static int volume_extruder(const ModelObject* object, const ModelVolume* volume)
 static json import_model(const json& request) {
     std::string source=request.at("path"), directory=request.at("directory");
     check_input_file(source, max_input_bytes);
-    auto extension=std::filesystem::path(source).extension().string();std::transform(extension.begin(),extension.end(),extension.begin(),::tolower);
+    auto extension=std::filesystem::u8path(source).extension().u8string();std::transform(extension.begin(),extension.end(),extension.begin(),::tolower);
     bool is_archive = extension == ".3mf";
     if (extension == ".amf") {
-        std::ifstream input(source, std::ios::binary);
+        boost::nowide::ifstream input(source, std::ios::binary);
         is_archive = input.get() == 'P' && input.get() == 'K';
     }
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(std::filesystem::u8path(directory));
     if (is_archive) {
         ProjectZip zip(source);
         zip.check_import_budget();
@@ -485,7 +488,7 @@ static json write_project(const json& request) {
             for(const auto& item:request.at("objects")) {
                 const auto local_path = item.at("localPath").get<std::string>();
                 check_input_file(local_path, max_input_bytes);
-                std::ifstream in(local_path, std::ios::binary);
+                boost::nowide::ifstream in(local_path, std::ios::binary);
                 if(!in) throw std::runtime_error("Cannot read local project mesh");
                 std::string bytes((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
                 check_tablet_mesh_budget(bytes, remaining_triangles);
@@ -494,8 +497,8 @@ static json write_project(const json& request) {
             check_input_file(temporary, max_input_bytes);
             ProjectZip(temporary).check_import_budget();
         }
-        std::filesystem::rename(temporary,path);
-    } catch(...) {std::filesystem::remove(temporary);throw;}
+        std::filesystem::rename(std::filesystem::u8path(temporary), std::filesystem::u8path(path));
+    } catch(...) {boost::nowide::remove(temporary.c_str());throw;}
     return {{"path",path}};
 }
 static json preview(const json& request) {
@@ -543,7 +546,7 @@ static json preview(const json& request) {
         output["layers"].push_back(std::move(layer));
     }
     std::string out=request.at("output");
-    std::ofstream file(out); file<<output;
+    boost::nowide::ofstream file(out); file<<output;
     if(!file) throw std::runtime_error("Could not write toolpath preview");
     return {{"path",out},{"layers",layers.size()},{"seconds",result.print_statistics.modes[0].time},{"segments",segments}};
 }
@@ -606,7 +609,7 @@ static json orient_object(const json& r) {
 
 static json geometry(const json& r) {
     const std::string action=r.at("action"),dir=r.at("directory");
-    std::filesystem::create_directories(dir);
+    std::filesystem::create_directories(std::filesystem::u8path(dir));
     std::vector<TriangleMesh> meshes;
     if(action=="cube" || action=="sphere" || action=="cylinder" || action=="text") {
         double size=r.value("size",20.),height=r.value("height",20.);
@@ -617,7 +620,7 @@ static json geometry(const json& r) {
         if(action=="text") {
             auto text=r.at("text").get<std::string>();
             if(text.empty()||text.size()>500)throw std::runtime_error("Text must be 1 to 500 bytes long.");
-            auto svg=dir+"/text.svg";{std::ofstream f(svg);f<<bs_text_svg(text,size);}
+            auto svg=dir+"/text.svg";{boost::nowide::ofstream f(svg);f<<bs_text_svg(text,size);}
             Model model;std::string message;if(!load_svg(svg.c_str(),&model,message))throw std::runtime_error("Text outline: "+message);model.add_default_instances();TriangleMesh mesh=model.mesh();
             auto box=mesh.bounding_box();if(mesh.empty()||box.size().z()<=0)throw std::runtime_error("The font contains no extrudable outline.");
             mesh.scale(Vec3f(1,1,height/box.size().z()));meshes.push_back(std::move(mesh));
@@ -762,8 +765,8 @@ const char* bs_workspace(const char* input) {
     static thread_local std::string response;
     try {
         std::lock_guard<std::mutex> lock(bs_engine_mutex);
-        const char* tmpdir = std::getenv("TMPDIR");
-        set_temporary_dir((tmpdir && *tmpdir) ? std::string(tmpdir) : std::filesystem::temp_directory_path().string());
+        const char* tmpdir = boost::nowide::getenv("TMPDIR");
+        set_temporary_dir((tmpdir && *tmpdir) ? std::string(tmpdir) : std::filesystem::temp_directory_path().u8string());
         auto request=json::parse(input); auto operation=request.at("operation");
         json value;
         if(operation=="schema") value=schema(request);

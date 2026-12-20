@@ -13,6 +13,7 @@
 #include "libslic3r/GCode/WipeTowerEstimate.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Geometry/ConvexHull.hpp"
+#include <boost/nowide/cstdlib.hpp>
 #include <nlohmann/json.hpp>
 #include <tbb/global_control.h>
 #include <tbb/task_arena.h>
@@ -156,8 +157,8 @@ int bs_job_run(BSJob* job, const float* triangles, size_t triangle_count,
         if (job->cancelled) throw CanceledException();
         tbb::global_control threads(tbb::global_control::max_allowed_parallelism, 4);
         set_logging_level(1);
-        const char* tmpdir = std::getenv("TMPDIR");
-        set_temporary_dir((tmpdir && *tmpdir) ? std::string(tmpdir) : std::filesystem::temp_directory_path().string());
+        const char* tmpdir = boost::nowide::getenv("TMPDIR");
+        set_temporary_dir((tmpdir && *tmpdir) ? std::string(tmpdir) : std::filesystem::temp_directory_path().u8string());
         const auto options = nlohmann::json::parse(options_json ? options_json : "{}");
         Model model;
         auto parts=options.value("objects", nlohmann::json::array({{{"start",0},{"count",triangle_count},{"name","iPad model"},{"filament",1}}}));
@@ -258,7 +259,7 @@ int bs_job_run(BSJob* job, const float* triangles, size_t triangle_count,
         });
         bs_layer_events::verify(temporary, layer_events);
         if (job->cancelled) throw CanceledException();
-        if (std::rename(temporary.c_str(), output_path) != 0)
+        if (boost::nowide::rename(temporary.c_str(), output_path) != 0)
             throw std::runtime_error("Could not finish the export file");
         if (options.contains("package_path")) {
             PlateData plate;
@@ -293,15 +294,15 @@ int bs_job_run(BSJob* job, const float* triangles, size_t triangle_count,
             try {
                 if (!store_bbs_3mf(params)) throw std::runtime_error("Could not create printer package (stage " + std::to_string(packageStage) + ")");
                 if (job->cancelled) throw CanceledException();
-                if (std::rename(staging.c_str(),package.c_str()) != 0) throw std::runtime_error("Could not finish printer package");
-            } catch (...) { std::remove(staging.c_str()); throw; }
+                if (boost::nowide::rename(staging.c_str(),package.c_str()) != 0) throw std::runtime_error("Could not finish printer package");
+            } catch (...) { boost::nowide::remove(staging.c_str()); throw; }
         }
         job->result = nlohmann::json({{"path", output_path}, {"triangles", triangle_count}, {"engine", bs_engine_version()}}).dump();
         job->progress = 1;
         return 0;
     } catch (const CanceledException&) {
         job->error = "Slicing cancelled";
-        if (!temporary.empty()) std::remove(temporary.c_str());
+        if (!temporary.empty()) boost::nowide::remove(temporary.c_str());
         return 2;
     } catch (const SlicingErrors& e) {
         job->error = job->print.slicing_errors_message(e);
@@ -310,6 +311,6 @@ int bs_job_run(BSJob* job, const float* triangles, size_t triangle_count,
     } catch (...) {
         job->error = "Unknown slicing error";
     }
-    if (!temporary.empty()) std::remove(temporary.c_str());
+    if (!temporary.empty()) boost::nowide::remove(temporary.c_str());
     return 1;
 }

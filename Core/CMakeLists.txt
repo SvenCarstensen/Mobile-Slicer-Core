@@ -77,7 +77,7 @@ include_directories("${LIBDIR}" "${ENGINE_ROOT}/deps_src" "${CMAKE_CURRENT_BINAR
 include_directories(SYSTEM ${Boost_INCLUDE_DIRS} ${OpenCASCADE_INCLUDE_DIR} ${OpenCV_INCLUDE_DIRS})
 add_compile_definitions(USE_TBB TBB_USE_CAPTURED_EXCEPTION=0 SLIC3R_ENABLE_OPENMESHCRAFT_BOOLEAN=0 BOOST_ASIO_DISABLE_KQUEUE CGAL_LINKED_WITH_TBB)
 if(MSVC)
-  add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX _USE_MATH_DEFINES XML_STATIC)
+  add_compile_definitions("WIN32_LEAN_AND_MEAN=" NOMINMAX _USE_MATH_DEFINES XML_STATIC)
   add_compile_options(/bigobj /utf-8)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/Zc:lambda>)

@@ -50,7 +50,11 @@
 !server/service.py
 !server/worker.py
 !server/protocol.py
-!server/tests/*.py
+!server/tests/test_deployment_package.py
+!server/tests/test_install.py
+!server/tests/test_service.py
+!server/tests/test_protocol.py
+!server/tests/test_smoke.py
 !server/tests/*.c
 !resources/assets/profiles/sources.json
 !Vendor/OrcaSlicer/LICENSE*

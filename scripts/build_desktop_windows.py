@@ -15,13 +15,13 @@ from build_engine import OPTIONS, ORCA, ROOT, SOURCES, fetch, run
 def build_dependencies(cmake, base, jobs):
     build = base / "deps"
     prefix = build / "install/usr/local"
-    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(ROOT / "Build"),
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=(ROOT / "Build").as_posix(),
                CMAKE_BUILD_PARALLEL_LEVEL=str(jobs))
     run([cmake, "-G", "Ninja", "-S", ORCA / "deps", "-B", build,
          "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=cl",
          "-DCMAKE_CXX_COMPILER=cl", "-DSLIC3R_CAD=OFF",
-         f"-DDESTDIR={build / 'install'}",
-         f"-DDEP_DOWNLOAD_DIR={ROOT / 'Build/windows-dependency-downloads'}"],
+         f"-DDESTDIR={(build / 'install').as_posix()}",
+         f"-DDEP_DOWNLOAD_DIR={(ROOT / 'Build/windows-dependency-downloads').as_posix()}"],
         cwd=base, env=env)
     dependencies = ["ZLIB", "PNG", "EXPAT", "Boost", "TBB", "Cereal", "CGAL", "NLopt",
                     "libnoise", "Draco", "JPEG", "OCCT", "OpenCV"]
@@ -39,7 +39,7 @@ def build_bridge_dependency(cmake, base, prefix, name, jobs):
     run([cmake, "-G", "Ninja", "-S", SOURCES / name, "-B", build,
          "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POLICY_VERSION_MINIMUM=3.10",
          "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl", "-DBUILD_SHARED_LIBS=OFF",
-         f"-DCMAKE_INSTALL_PREFIX={prefix}", f"-DCMAKE_PREFIX_PATH={prefix}",
+         f"-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}", f"-DCMAKE_PREFIX_PATH={prefix.as_posix()}",
          *["-D" + option for option in OPTIONS[name]], *extra])
     run([cmake, "--build", build, "--parallel", jobs])
     run([cmake, "--install", build])
@@ -105,8 +105,8 @@ def main():
     build = base / "orca-engine"
     run([cmake, "-G", "Ninja", "-S", ROOT / "Core", "-B", build, "-DCMAKE_BUILD_TYPE=Release",
          "-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl",
-         f"-DCMAKE_INSTALL_PREFIX={prefix}", f"-DCMAKE_PREFIX_PATH={prefix}",
-         f"-DOPENSSL_ROOT_DIR={base / 'prefix'}", "-DOPENSSL_USE_STATIC_LIBS=ON"])
+         f"-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}", f"-DCMAKE_PREFIX_PATH={prefix.as_posix()}",
+         f"-DOPENSSL_ROOT_DIR={(base / 'prefix').as_posix()}", "-DOPENSSL_USE_STATIC_LIBS=ON"])
     run([cmake, "--build", build, "--parallel", args.jobs, "--target", "PlateBambuBridge"])
     runtime = base / "runtime"
     stage_runtime(build / "plate_bambu.dll", prefix, runtime, tools["dumpbin"], Path(redist))

@@ -2,14 +2,15 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_OUTLINE_H
+#include <boost/nowide/cstdlib.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -54,10 +55,11 @@ std::vector<uint32_t> decode_utf8(const std::string& input) {
     return out;
 }
 
-std::string find_font_path() {
-    if (const char* override_font = std::getenv("ORCA_TEXT_FONT"); override_font && *override_font) {
-        std::ifstream f(override_font);
-        if (f.good()) return override_font;
+std::filesystem::path find_font_path() {
+    if (const char* override_font = boost::nowide::getenv("ORCA_TEXT_FONT"); override_font && *override_font) {
+        const auto font = std::filesystem::u8path(override_font);
+        std::ifstream f(font, std::ios::binary);
+        if (f.good()) return font;
     }
     static const char* const candidates[] = {
 #ifdef __ANDROID__
@@ -78,13 +80,17 @@ std::string find_font_path() {
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 #endif
     };
+#ifdef _WIN32
+    const char* windows = boost::nowide::getenv("WINDIR");
+    const auto directory = windows && *windows ? std::filesystem::u8path(windows) / "Fonts"
+                                               : std::filesystem::path();
+#endif
     for (const char* path : candidates) {
 #ifdef _WIN32
-        const char* windows = std::getenv("WINDIR");
-        if (!windows || !*windows) break;
-        auto font = std::filesystem::path(windows) / "Fonts" / path;
+        if (directory.empty()) break;
+        const auto font = directory / path;
         std::ifstream f(font, std::ios::binary);
-        if (f.good()) return font.string();
+        if (f.good()) return font;
 #else
         std::ifstream f(path);
         if (f.good()) return path;
@@ -133,14 +139,23 @@ int on_cubic_to(const FT_Vector* c1, const FT_Vector* c2, const FT_Vector* to, v
 
 std::string bs_text_svg(const std::string& text, double size) {
     const auto codepoints = decode_utf8(text);
-    const std::string font_path = find_font_path();
+    const auto font_path = find_font_path();
 
+#ifdef _WIN32
+    std::ifstream font(font_path, std::ios::binary);
+    const std::vector<unsigned char> data((std::istreambuf_iterator<char>(font)), std::istreambuf_iterator<char>());
+#endif
     FT_Library ft = nullptr;
     if (FT_Init_FreeType(&ft) != 0) {
         throw std::runtime_error("Could not initialize FreeType.");
     }
     FT_Face face = nullptr;
-    if (FT_New_Face(ft, font_path.c_str(), 0, &face) != 0) {
+#ifdef _WIN32
+    const auto load_error = FT_New_Memory_Face(ft, data.data(), static_cast<FT_Long>(data.size()), 0, &face);
+#else
+    const auto load_error = FT_New_Face(ft, font_path.c_str(), 0, &face);
+#endif
+    if (load_error != 0) {
         FT_Done_FreeType(ft);
         throw std::runtime_error("Could not load font for text geometry.");
     }

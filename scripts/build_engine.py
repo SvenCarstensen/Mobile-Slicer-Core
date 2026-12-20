@@ -81,7 +81,7 @@ def fetch(name):
         for patch in PATCHES.get(name, []):
             patch_file = (ORCA if name in ORCA_PACKAGES else UPSTREAM) / "deps" / name / patch
             if os.name == "nt":
-                env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(ROOT / "Build"))
+                env = dict(os.environ, GIT_CEILING_DIRECTORIES=(ROOT / "Build").as_posix())
                 run(["git", "apply", patch_file], cwd=destination, env=env)
             else:
                 run(["patch", "-p1", "--forward", "-i", patch_file], cwd=destination)
@@ -168,13 +168,18 @@ def main():
             text = text.replace('string(TOLOWER ${CMAKE_SYSTEM_PROCESSOR} CMAKE_SYSTEM_PROCESSOR_LC)', replacement)
             text = text.replace('string(TOLOWER "${CMAKE_OSX_ARCHITECTURES}" CMAKE_SYSTEM_PROCESSOR_LC)', replacement)
             jpeg_cmake.write_text(text)
-    # EXPAT & PNG precede OpenCV; FreeType precedes OpenCASCADE.
-    ordered = ["EXPAT", "Boost", "TBB", "Cereal", "GMP", "MPFR", "Eigen", "CGAL", "NLopt", "libnoise", "FREETYPE", "PNG", "OCCT", "OpenCV", "Assimp", "JPEG", "Draco"]
+    # PNG and JPEG precede OpenCV. FreeType precedes OpenCASCADE.
+    ordered = ["EXPAT", "Boost", "TBB", "Cereal", "GMP", "MPFR", "Eigen", "CGAL", "NLopt", "libnoise", "FREETYPE", "PNG", "OCCT", "JPEG", "OpenCV", "Assimp", "Draco"]
     for name in ordered:
         if name not in packages: continue
         build = base / name
         marker = build / ".installed"
         pkg_options = list(OPTIONS[name])
+        if macos and name == "PNG":
+            pkg_options += ["PNG_FRAMEWORK=OFF"]
+        if macos and name == "OpenCV":
+            pkg_options.remove("WITH_JPEG=OFF")
+            pkg_options += ["WITH_JPEG=ON", f"PNG_LIBRARY_RELEASE={prefix / 'lib/libpng16.a'}"]
         if android:
             spec = ANDROID_SDKS[args.sdk]
             if name == "Boost":
@@ -290,7 +295,8 @@ def main():
     if macos or not (prefix / "include/openssl/ssl.h").exists():
         run([sys.executable, ROOT / "scripts/build_network.py", "--sdk", args.sdk, "--jobs", args.jobs, "--openssl-only"], env=env)
     if macos:
-        common += ["-DOPENSSL_USE_STATIC_LIBS=ON", f"-DOPENSSL_ROOT_DIR={prefix}"]
+        common += ["-DOPENSSL_USE_STATIC_LIBS=ON", f"-DOPENSSL_ROOT_DIR={prefix}",
+                   f"-DPNG_LIBRARY_RELEASE={prefix / 'lib/libpng16.a'}"]
     run([sys.executable, ROOT / "scripts/prepare_sources.py"], env=env)
     with (logs / "engine.log").open("w") as log:
         run([cmake, "-S", ROOT / "Core", "-B", base / "orca-engine", *common], env=env, log=log)

@@ -5,7 +5,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
-#include <fstream>
+#include <boost/nowide/fstream.hpp>
 #include <locale>
 #include <map>
 #include <sstream>
@@ -120,7 +120,7 @@ inline int parse_height(const std::string& line) {
 
 inline void verify(const std::string& path, const std::map<int, Event>& events) {
     if (events.empty()) return;
-    std::ifstream file(path);
+    boost::nowide::ifstream file(path);
     if (!file) throw std::runtime_error(unmatched);
     std::string line;
     std::map<int, int> layer_count, event_count;

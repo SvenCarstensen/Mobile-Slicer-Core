@@ -78,6 +78,9 @@ utils = utils.replace(old, new)
 old = 'static std::string g_resources_dir;'
 assert old in utils
 new = """static std::string g_resources_dir = []() -> std::string {
+#ifdef _WIN32
+    boost::nowide::nowide_filesystem();
+#endif
     if (const char* path = boost::nowide::getenv("MOBILE_SLICER_RESOURCES"); path && *path)
         return path;
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -86,7 +89,7 @@ new = """static std::string g_resources_dir = []() -> std::string {
     return {};
 #endif
 }();"""
-utils = utils.replace('#include <boost/filesystem/operations.hpp>', '#include <boost/filesystem/operations.hpp>\n#include <boost/nowide/cstdlib.hpp>')
+utils = utils.replace('#include <boost/filesystem/operations.hpp>', '#include <boost/filesystem/operations.hpp>\n#include <boost/nowide/cstdlib.hpp>\n#include <boost/nowide/filesystem.hpp>')
 write_if_changed(destination / 'src/libslic3r/utils.cpp', utils.replace(old, new))
 
 hollowing = (upstream / 'src/libslic3r/SLA/Hollowing.cpp').read_text()
