@@ -3,9 +3,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align, Button, Color32, ColorImage, Context, Event, Frame, Image, Label, Layout, Margin,
-    Pos2, Rect, Response, RichText, Stroke, TextureHandle, TextureOptions, Ui, ViewportCommand,
-    vec2,
+    self, Align, Button, Color32, ColorImage, Context, Event, Frame, Id, Image, Label, Layout,
+    Margin, Rect, Response, RichText, Stroke, TextureHandle, TextureOptions, Ui, ViewportCommand,
+    accesskit, vec2,
 };
 use qrcode::{Color, QrCode};
 
@@ -67,7 +67,11 @@ pub fn run(bridge: Bridge, background: bool, ui_test: bool) -> Result<(), String
             Ok(Box::new(Helper {
                 bridge,
                 artwork,
-                text: Text::system(),
+                text: if ui_test {
+                    Text::for_ui_test()
+                } else {
+                    Text::system()
+                },
                 snapshot: None,
                 pairing: false,
                 selected_request: None,
@@ -298,10 +302,12 @@ impl eframe::App for Helper {
                     });
             });
         if let Some(action) = action {
+            if let Some(smoke) = &mut self.smoke {
+                smoke.handled(&action);
+            }
             self.apply(&ctx, action);
             ctx.request_repaint();
-        }
-        if let Some(smoke) = &mut self.smoke
+        } else if let Some(smoke) = &mut self.smoke
             && let Some(result) = smoke.update(&ctx, &observed)
         {
             self.finish_test(&ctx, result);
@@ -310,7 +316,7 @@ impl eframe::App for Helper {
 
     fn raw_input_hook(&mut self, _ctx: &Context, input: &mut egui::RawInput) {
         if let Some(smoke) = &mut self.smoke {
-            smoke.inject_click(input);
+            smoke.inject_activation(input);
         }
     }
 }
@@ -768,19 +774,18 @@ fn qr_image(uri: &str) -> Result<ColorImage, qrcode::types::QrError> {
     Ok(image)
 }
 
-fn visible_target(ui: &Ui, response: &Response) -> Option<Pos2> {
-    let center = response.rect.center();
-    (response.enabled() && ui.clip_rect().contains(center)).then_some(center)
+fn visible_target(ui: &Ui, response: &Response) -> Option<Id> {
+    (response.enabled() && ui.clip_rect().contains(response.rect.center())).then_some(response.id)
 }
 
 #[derive(Default)]
 struct VisibleWidgets {
-    connect: Option<Pos2>,
-    request: Option<Pos2>,
-    approve: Option<Pos2>,
-    back: Option<Pos2>,
-    device: Option<Pos2>,
-    remove: Option<Pos2>,
+    connect: Option<Id>,
+    request: Option<Id>,
+    approve: Option<Id>,
+    back: Option<Id>,
+    device: Option<Id>,
+    remove: Option<Id>,
     devices_empty: bool,
     qr: Option<QrProbe>,
 }
@@ -816,7 +821,7 @@ impl QrProbe {
 struct SmokeTest {
     deadline: Instant,
     stage: SmokeStage,
-    click: Option<(Pos2, bool)>,
+    activation: Option<Id>,
 }
 
 #[derive(Clone, Copy)]
@@ -824,6 +829,7 @@ enum SmokeStage {
     OpenPairing,
     RenderQr,
     CheckQr(QrProbe, f32),
+    SelectRequest,
     Approve,
     OpenStatus,
     WaitForDevice,
@@ -837,6 +843,7 @@ impl SmokeStage {
             Self::OpenPairing => "opening the pairing view",
             Self::RenderQr => "rendering the pairing QR code",
             Self::CheckQr(..) => "reading the pairing QR code framebuffer",
+            Self::SelectRequest => "selecting the displayed pairing request",
             Self::Approve => "confirming the displayed pairing code",
             Self::OpenStatus => "returning to the status view",
             Self::WaitForDevice => "waiting for the paired device",
@@ -851,33 +858,43 @@ impl SmokeTest {
         Self {
             deadline: Instant::now() + TEST_LIMIT,
             stage: SmokeStage::OpenPairing,
-            click: None,
+            activation: None,
         }
     }
 
-    fn inject_click(&mut self, input: &mut egui::RawInput) {
-        let Some((pos, pressed)) = self.click else {
-            return;
+    fn inject_activation(&mut self, input: &mut egui::RawInput) {
+        if let Some(id) = self.activation.take() {
+            // Activate the rendered widget without depending on pointer or window focus.
+            input
+                .events
+                .push(Event::AccessKitActionRequest(accesskit::ActionRequest {
+                    action: accesskit::Action::Click,
+                    target_tree: accesskit::TreeId::ROOT,
+                    target_node: id.accesskit_id(),
+                    data: None,
+                }));
+        }
+    }
+
+    fn handled(&mut self, action: &Action) {
+        self.stage = match (self.stage, action) {
+            (SmokeStage::OpenPairing, Action::OpenPairing) => SmokeStage::RenderQr,
+            (SmokeStage::SelectRequest, Action::SelectRequest(_)) => SmokeStage::Approve,
+            (SmokeStage::Approve, Action::Run(Command::Approve(_))) => SmokeStage::OpenStatus,
+            (SmokeStage::OpenStatus, Action::ClosePairing) => SmokeStage::WaitForDevice,
+            (SmokeStage::WaitForDevice, Action::SelectDevice(_)) => SmokeStage::Revoke,
+            (SmokeStage::Revoke, Action::Run(Command::Revoke(_))) => SmokeStage::VerifyRemoval,
+            (stage, _) => stage,
         };
-        input.events.push(Event::PointerMoved(pos));
-        input.events.push(Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        self.click = pressed.then_some((pos, false));
     }
 
     fn update(&mut self, ctx: &Context, observed: &VisibleWidgets) -> Option<Result<(), String>> {
-        if self.click.is_some() {
+        if self.activation.is_some() {
             ctx.request_repaint();
             return None;
         }
         match self.stage {
-            SmokeStage::OpenPairing => {
-                self.press(ctx, observed.connect, SmokeStage::RenderQr);
-            }
+            SmokeStage::OpenPairing => self.activate(ctx, observed.connect),
             SmokeStage::RenderQr => {
                 if let Some(probe) = observed.qr
                     && observed.request.is_some()
@@ -895,7 +912,10 @@ impl SmokeTest {
                     })
                 });
                 match qr_visible {
-                    Some(true) => self.press(ctx, observed.request, SmokeStage::Approve),
+                    Some(true) => {
+                        self.stage = SmokeStage::SelectRequest;
+                        self.activate(ctx, observed.request);
+                    }
                     Some(false) => {
                         return Some(Err(
                             "The pairing QR code was missing from the rendered frame.".into(),
@@ -904,18 +924,11 @@ impl SmokeTest {
                     None => {}
                 }
             }
-            SmokeStage::Approve => {
-                self.press(ctx, observed.approve, SmokeStage::OpenStatus);
-            }
-            SmokeStage::OpenStatus => {
-                self.press(ctx, observed.back, SmokeStage::WaitForDevice);
-            }
-            SmokeStage::WaitForDevice => {
-                self.press(ctx, observed.device, SmokeStage::Revoke);
-            }
-            SmokeStage::Revoke => {
-                self.press(ctx, observed.remove, SmokeStage::VerifyRemoval);
-            }
+            SmokeStage::SelectRequest => self.activate(ctx, observed.request),
+            SmokeStage::Approve => self.activate(ctx, observed.approve),
+            SmokeStage::OpenStatus => self.activate(ctx, observed.back),
+            SmokeStage::WaitForDevice => self.activate(ctx, observed.device),
+            SmokeStage::Revoke => self.activate(ctx, observed.remove),
             SmokeStage::VerifyRemoval => {
                 if observed.devices_empty {
                     return Some(Ok(()));
@@ -925,10 +938,9 @@ impl SmokeTest {
         None
     }
 
-    fn press(&mut self, ctx: &Context, position: Option<Pos2>, next: SmokeStage) {
-        if let Some(position) = position {
-            self.click = Some((position, true));
-            self.stage = next;
+    fn activate(&mut self, ctx: &Context, target: Option<Id>) {
+        if target.is_some() {
+            self.activation = target;
             ctx.request_repaint();
         }
     }
@@ -950,5 +962,41 @@ mod tests {
             assert!((qr.width() - QR_BORDER..qr.width()).all(|x| qr[(x, y)] == Color32::WHITE));
         }
         assert_eq!(qr[(QR_BORDER, QR_BORDER)], Color32::BLACK);
+    }
+
+    #[test]
+    fn smoke_retries_an_unhandled_activation_and_selects_an_unfocused_widget() {
+        let ctx = Context::default();
+        let mut smoke = SmokeTest::new();
+        smoke.stage = SmokeStage::SelectRequest;
+        smoke.update(
+            &ctx,
+            &VisibleWidgets {
+                request: Some(Id::new("absent-request")),
+                ..Default::default()
+            },
+        );
+        smoke.inject_activation(&mut egui::RawInput::default());
+        assert!(matches!(smoke.stage, SmokeStage::SelectRequest));
+
+        let mut observed = VisibleWidgets::default();
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let request = ui.button("Code 012345");
+            observed.request = visible_target(ui, &request);
+        });
+        smoke.update(&ctx, &observed);
+        let mut input = egui::RawInput {
+            focused: false,
+            events: vec![Event::PointerGone],
+            ..Default::default()
+        };
+        smoke.inject_activation(&mut input);
+        let _ = ctx.run_ui(input, |ui| {
+            ui.add_space(60.0);
+            if ui.button("Code 012345").clicked() {
+                smoke.handled(&Action::SelectRequest("fixture".into()));
+            }
+        });
+        assert!(matches!(smoke.stage, SmokeStage::Approve));
     }
 }

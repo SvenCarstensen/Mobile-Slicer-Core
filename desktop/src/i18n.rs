@@ -37,6 +37,13 @@ impl Text {
             .unwrap_or(&EN)
     }
 
+    pub fn for_ui_test() -> &'static Self {
+        std::env::var("LANGUAGE")
+            .ok()
+            .and_then(|languages| languages.split(':').find_map(Self::for_locale))
+            .unwrap_or_else(Self::system)
+    }
+
     fn for_locale(locale: &str) -> Option<&'static Self> {
         let language = locale.split(['-', '_', '.', '@']).next()?;
         match language.to_ascii_lowercase().as_str() {
