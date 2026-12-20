@@ -77,7 +77,14 @@ runs:
           Build/windows-x64/deps/install/usr/local
           Build/windows-x64/prefix
           Build/windows-x64/dependencies.sha256
+    - name: Restore the matching bridge for installer retries
+      uses: actions/cache/restore@v4
+      id: bridge
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}-bridge-${{ hashFiles('Core/**', 'scripts/prepare_sources.py', 'VERSION') }}
+        path: Build/windows-x64/runtime
     - name: Compile the Windows bridge and stage runtime DLLs
+      if: steps.bridge.outputs.cache-hit != 'true'
       shell: cmd
       working-directory: ${{ github.workspace }}
       env:
@@ -87,3 +94,9 @@ runs:
         call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
         if errorlevel 1 exit /b 1
         python scripts\build_desktop_windows.py --stage bridge --jobs "%BUILD_JOBS%"
+    - name: Keep the bridge across installer-only changes
+      if: steps.bridge.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}-bridge-${{ hashFiles('Core/**', 'scripts/prepare_sources.py', 'VERSION') }}
+        path: Build/windows-x64/runtime
