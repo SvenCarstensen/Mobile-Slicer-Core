@@ -31,6 +31,8 @@ python packaging/build.py --engine Build/macos-arm64/orca-engine/libplate_bambu.
 
 The Rust executable uses eframe and the package includes its service and C++ engine. The test app is signed ad hoc and checked locally. A public release requires separate Developer ID signing for the application and installer, notarization and clean-machine verification.
 
+For the per-user release installer, follow the [macOS installer instructions](macos/README.md) with a signed, notarized and stapled copy of the Helper.
+
 ## Windows x64
 
 Use the x64 Native Tools Command Prompt for Visual Studio 2022 with the C++ workload and redistributables. Put Inno Setup 6's ISCC on PATH. Use a short build path and UTF-8 Python mode.

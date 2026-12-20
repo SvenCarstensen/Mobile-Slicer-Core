@@ -2,7 +2,7 @@
 
 Mobile Slicer is an independent, unofficial project. The helper lets an iPad use a computer on the home network for slicing. It runs OrcaSlicer 2.5.4 inside a local worker and returns the result to the tablet. You only need one helper or [Docker server](README.md) per trusted household.
 
-These are development builds. A public release still needs platform checks and signing. The iPad discovery flow is available in the [client source](https://github.com/SvenCarstensen/Mobile-Slicer) and may be newer than the TestFlight version.
+Check [GitHub Releases](https://github.com/SvenCarstensen/Mobile-Slicer-Core/releases) for available installers and checksums. On the iPad, pairing requires Mobile Slicer **0.4.2 (18)** or later. Check your build number in TestFlight. The [client source](https://github.com/SvenCarstensen/Mobile-Slicer) may be ahead of the public beta.
 
 ## Connect an iPad
 
@@ -19,11 +19,11 @@ Closing the status window leaves the helper running. Restore it from the Dock or
 
 | Platform | Package | How to start |
 | --- | --- | --- |
-| macOS, Apple Silicon | `.pkg` | Open Mobile Slicer Helper from Applications |
+| macOS 13 or later on Apple Silicon | Installer app in a ZIP file | Unzip, open **Mobile Slicer Helper Installer**, then choose **Install and Open**. It installs in your user Applications folder |
 | Windows x64 | `.exe` per-user installer | Use the Start menu or launch from the installer |
 | Ubuntu 24.04 desktop, amd64 or arm64 | `.deb` | Install with the graphical package manager, then open the applications menu |
 
-Each package contains its own engine, worker, runtime, native libraries, fonts, profiles, translations, notices and corresponding source archive. Installation and use require no additional slicer, Docker, separately installed Python or Rust, account or public server. An active desktop session and a reachable private IPv4 network are required for the graphical workflow. Windows and macOS distribution builds need separate release signing. This repository's builds are for testing.
+Each package contains its own engine, worker, runtime, native libraries, fonts, profiles, translations, notices and corresponding source archive. Installation and use require no additional slicer, Docker, separately installed Python or Rust, account or public server. An active desktop session and a reachable private IPv4 network are required for the graphical workflow. The CI workflow produces development packages for testing. Use the release notes to check signing and notarization for published downloads.
 
 ## Connection and storage
 
