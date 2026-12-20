@@ -1,0 +1,49 @@
+# Include this server block in the host nginx http context (for example via
+# /etc/nginx/conf.d/mobile-slicer.conf). Replace the DNS name and certificate
+# paths with those for an HTTPS origin trusted by the tablets.
+# Restrict port 443 to the trusted LAN or VPN with the listen address or firewall.
+server {
+    listen 443 ssl;
+    server_name slicer.example.org;
+
+    ssl_certificate /etc/letsencrypt/live/slicer.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/slicer.example.org/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    # Keep request details out of this virtual host's logs. Apply the same
+    # policy in any front-end proxy or request inspection module.
+    access_log off;
+    error_log /dev/null;
+
+    # The slicer checks bearer tokens and serves GET /v1/source without one.
+    # Keep /v1/source reachable to users if adding host-wide access controls.
+    auth_basic off;
+
+    location ^~ /v1/ {
+        # Match SLICER_PORT if the Compose host port has been changed.
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # nginx forwards Authorization and handles Content-Length framing.
+        proxy_pass_request_headers on;
+
+        client_max_body_size 256m;
+        client_body_in_file_only off;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_store off;
+        gzip off;
+
+        # These are idle timeouts between successive reads or writes.
+        client_body_timeout 300s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+        send_timeout 300s;
+        proxy_intercept_errors off;
+    }
+
+    location / {
+        return 404;
+    }
+}

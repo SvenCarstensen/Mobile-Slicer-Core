@@ -1,0 +1,6 @@
+Original Bambu Studio plate icons (dark theme), unchanged.
+Source: https://github.com/bambulab/BambuStudio
+Commit: cf1945fdbcd4b12545b6c32d6d1bc220a032834e
+Paths: resources/images/plate_{close,orient,arrange,locked,unlocked,settings}_dark.svg
+License: GNU Affero General Public License, version 3.
+See the Bambu Studio license distributed in assets/licenses/ and Vendor/BambuStudio.

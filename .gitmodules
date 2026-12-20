@@ -1,0 +1,6 @@
+[submodule "Vendor/BambuStudio"]
+	path = Vendor/BambuStudio
+	url = https://github.com/bambulab/BambuStudio.git
+[submodule "Vendor/OrcaSlicer"]
+	path = Vendor/OrcaSlicer
+	url = https://github.com/OrcaSlicer/OrcaSlicer.git

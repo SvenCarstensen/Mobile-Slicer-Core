@@ -1,0 +1,25 @@
+.DS_Store
+.tools/
+Build/
+Artifacts/
+*.xcuserstate
+xcuserdata/
+__pycache__/
+*.pyc
+
+# Local signing identities and cloud credentials; never publish private keys.
+slicer_key.pem
+slicer_cert.pem
+slicer_crl.pem
+*.p12
+*.pfx
+*.mobileprovision
+.env
+.env.*
+!.env.example
+/server/slicer_token
+/server/.install.lock/
+/server/compose.override.yaml
+
+# Local checkout left by earlier versions. Not a build dependency.
+/Vendor/OpenBambooNetworking/

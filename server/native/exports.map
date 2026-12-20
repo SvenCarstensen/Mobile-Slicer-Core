@@ -1,0 +1,14 @@
+{
+  global:
+    bs_engine_version;
+    bs_workspace;
+    bs_job_create;
+    bs_job_run;
+    bs_job_progress;
+    bs_job_cancel;
+    bs_job_result;
+    bs_job_error;
+    bs_job_destroy;
+  local:
+    *;
+};

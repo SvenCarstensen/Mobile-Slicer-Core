@@ -1,0 +1,12 @@
+# Copy to compose.override.yaml, then set the existing network and a free private IPv4 address.
+services:
+  slicer:
+    ports: !reset []
+    networks:
+      lan:
+        ipv4_address: 192.168.1.30
+
+networks:
+  lan:
+    name: lan
+    external: true

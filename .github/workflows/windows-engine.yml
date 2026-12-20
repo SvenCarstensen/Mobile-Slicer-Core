@@ -1,0 +1,29 @@
+name: Windows native engine
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compile the Core bridge and stage runtime DLLs
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          python scripts\build_desktop_windows.py --jobs 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-engine
+          path: Build/windows-x64/runtime/*.dll
+          if-no-files-found: error
+          retention-days: 7

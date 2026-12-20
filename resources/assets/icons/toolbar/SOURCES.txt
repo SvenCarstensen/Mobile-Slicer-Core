@@ -1,0 +1,6 @@
+Original OrcaSlicer 2.5.3 Prepare canvas toolbar icons (dark theme; non-rendering Inkscape <sodipodi:namedview> metadata stripped).
+Source: https://github.com/OrcaSlicer/OrcaSlicer
+Commit: 40c05129f566f3aef354ef4f9a6b3761fc678365
+Paths: resources/images/{toolbar_open_dark,toolbar_add_plate_dark,toolbar_orient_dark,toolbar_arrange_dark,instance_add_dark,instance_remove_dark,split_objects_dark,split_parts_dark,toolbar_variable_layer_height_dark,toolbar_move_dark,toolbar_rotate_dark,toolbar_scale_dark,toolbar_flatten_dark,toolbar_cut_dark,toolbar_meshboolean_dark,toolbar_support_dark,toolbar_seam_dark,toolbar_fuzzy_skin_paint_dark,mmu_segmentation_dark,toolbar_texture_displacement,toolbar_text_dark,toolbar_measure_dark,toolbar_assembly_dark,toolbar_brimears_dark,toolbar_assemble_dark}.svg
+License: GNU Affero General Public License, version 3.
+See the OrcaSlicer license distributed in assets/licenses/ and Vendor/OrcaSlicer.

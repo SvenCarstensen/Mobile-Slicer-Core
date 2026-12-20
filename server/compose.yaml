@@ -1,0 +1,35 @@
+name: mobile-slicer
+services:
+  slicer:
+    image: ${SLICER_IMAGE:-mobile-slicer-server:local}
+    platform: "${SLICER_PLATFORM:-}"
+    pull_policy: never
+    ports:
+      - target: 8080
+        published: "${SLICER_PORT:-8080}"
+        host_ip: "${SLICER_BIND:-127.0.0.1}"
+        protocol: tcp
+    environment:
+      MOBILE_SLICER_TOKEN_FILE: /run/secrets/slicer_token
+    secrets:
+      - slicer_token
+    user: "${SLICER_UID:-10001}:${SLICER_GID:-10001}"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=2g,mode=1777
+    mem_limit: 4g
+    pids_limit: 192
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+secrets:
+  slicer_token:
+    file: ./slicer_token

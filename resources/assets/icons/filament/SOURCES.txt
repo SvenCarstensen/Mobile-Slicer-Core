@@ -1,0 +1,8 @@
+Copied from Vendor/OrcaSlicer/resources/images (OrcaSlicer 2.5.3, AGPL-3.0):
+  - filament.svg
+  - ams_fila_sync.svg
+  - settings.svg
+  - edit.svg
+  - add_filament.svg
+  - delete_filament.svg
+  - menu_filament.svg
