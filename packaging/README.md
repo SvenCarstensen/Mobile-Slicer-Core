@@ -13,7 +13,7 @@ python3 packaging/source.py
 
 This creates `Build/slicer-source.tar.gz`. The archive contains the committed sources and upstream inputs selected by [source.py](source.py), with revisions in `revisions.json`. To rebuild an existing unmodified source download, extract it, enter the `Mobile-Slicer-Core` directory and copy the original archive to `Build/slicer-source.tar.gz`. Skip the two Git-based input steps. For changes, use the matching Git revision, commit the changes and regenerate the archive. Keep the upstream pins and catalog provenance in sync.
 
-For macOS or Windows use a clean Python virtual environment with Tcl/Tk, Git, CMake, Ninja, Perl and a native C++ toolchain. Install build dependencies into the virtual environment only.
+For macOS or Windows use a clean Python virtual environment and install Rust 1.99.1 with Cargo, Git, CMake, Ninja, Perl and a native C++ toolchain. Install build dependencies into the virtual environment only.
 
 ```sh
 python -m pip install -r packaging/requirements.txt
@@ -21,7 +21,7 @@ python -m pip install -r packaging/requirements.txt
 
 ## macOS on Apple Silicon
 
-Use Xcode and its command line tools. Select a Tk-enabled Python runtime. Run the following in a graphical login session.
+Use Xcode and its command line tools. Run the following in a graphical login session.
 
 ```sh
 python scripts/build_engine.py --sdk macos-arm64 --jobs 4
@@ -29,7 +29,7 @@ python server/tests/desktop_engine_smoke.py Build/macos-arm64/orca-engine/libpla
 python packaging/build.py --engine Build/macos-arm64/orca-engine/libplate_bambu.dylib
 ```
 
-The test app is signed ad hoc and checked locally. A public release requires separate Developer ID signing for the application and installer, notarization and clean-machine verification.
+The Rust executable uses eframe and the package includes its service and C++ engine. The test app is signed ad hoc and checked locally. A public release requires separate Developer ID signing for the application and installer, notarization and clean-machine verification.
 
 ## Windows x64
 

@@ -1,8 +1,6 @@
-# Build with CPython 3.12 or 3.13, including Tcl/Tk.
+# Build with CPython 3.12 or 3.13.
 pyinstaller==6.22.3
 cryptography==51.0.1
 zeroconf==0.154.1
 psutil==7.2.2
-qrcode==8.3.1
 Pillow==13.0.0
-pystray==0.19.5

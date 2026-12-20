@@ -13,3 +13,7 @@
 !Vendor/OrcaSlicer/resources/fonts/OFL.txt
 !Build/slicer-source.tar.gz
 !resources/desktop/helper.png
+!desktop/Cargo.toml
+!desktop/Cargo.lock
+!desktop/build.rs
+!desktop/src/*.rs

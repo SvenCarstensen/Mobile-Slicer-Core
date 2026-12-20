@@ -23,3 +23,5 @@ slicer_crl.pem
 
 # Local checkout left by earlier versions. Not a build dependency.
 /Vendor/OpenBambooNetworking/
+
+/desktop/target/

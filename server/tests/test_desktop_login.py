@@ -17,21 +17,24 @@ import desktop_login
 
 class DesktopLoginTest(unittest.TestCase):
     def test_macos_launch_agent_round_trip(self):
-        executable = "/Applications/Mobile Slicer Helper.app/Contents/MacOS/Mobile Slicer Helper"
         with (
             tempfile.TemporaryDirectory() as temporary,
             patch.object(sys, "platform", "darwin"),
-            patch.object(sys, "executable", executable),
+            patch.object(sys, "executable", str(Path(temporary) / "MacOS" / "SlicerService")),
             patch.object(sys, "frozen", True, create=True),
             patch.object(Path, "home", return_value=Path(temporary)),
         ):
+            executable = Path(temporary) / "MacOS" / "Mobile Slicer Helper"
+            executable.parent.mkdir()
+            executable.touch()
             agents = Path(temporary) / "Library" / "LaunchAgents"
             target = agents / f"{desktop_login.LABEL}.plist"
             self.assertFalse(desktop_login.enabled())
             desktop_login.configure(True)
             self.assertTrue(desktop_login.enabled())
             self.assertEqual(plistlib.loads(target.read_bytes()), {
-                "Label": desktop_login.LABEL, "RunAtLoad": True, "ProgramArguments": [executable, "--background"],
+                "Label": desktop_login.LABEL, "RunAtLoad": True,
+                "ProgramArguments": [str(executable), "--background"],
             })
             other = agents / "other-app.fixture"
             other.write_text("unrelated", encoding="utf-8")
@@ -43,14 +46,16 @@ class DesktopLoginTest(unittest.TestCase):
             self.assertEqual(other.read_text(encoding="utf-8"), "unrelated")
 
     def test_linux_desktop_file_round_trip(self):
-        executable = "/opt/Mobile Slicer % Portable/MobileSlicerHelper"
         with (
             tempfile.TemporaryDirectory() as temporary,
             patch.dict(os.environ, {"XDG_CONFIG_HOME": temporary}),
             patch.object(sys, "platform", "linux"),
-            patch.object(sys, "executable", executable),
+            patch.object(sys, "executable", str(Path(temporary) / "Mobile Slicer % Portable" / "SlicerService")),
             patch.object(sys, "frozen", True, create=True),
         ):
+            executable = Path(temporary) / "Mobile Slicer % Portable" / "Mobile Slicer Helper"
+            executable.parent.mkdir()
+            executable.touch()
             directory = Path(temporary) / "autostart"
             target = directory / f"{desktop_login.LABEL}.desktop"
             self.assertFalse(desktop_login.enabled())
@@ -58,7 +63,7 @@ class DesktopLoginTest(unittest.TestCase):
             self.assertTrue(desktop_login.enabled())
             self.assertEqual(target.read_text(encoding="utf-8").splitlines(), [
                 "[Desktop Entry]", "Type=Application", "Name=Mobile Slicer Helper",
-                'Exec="/opt/Mobile Slicer %% Portable/MobileSlicerHelper" --background',
+                f'Exec="{str(executable).replace("%", "%%")}" --background',
             ])
             self.assertEqual(list(directory.iterdir()), [target])
             desktop_login.configure(False)
@@ -90,13 +95,15 @@ class DesktopLoginTest(unittest.TestCase):
             OpenKey=open_key, CreateKeyEx=open_key, QueryValueEx=get_value, SetValueEx=set_value,
             DeleteValue=delete_value,
         )
-        executable = r"C:\Example Folder\MobileSlicerHelper.exe"
         with (
+            tempfile.TemporaryDirectory() as temporary,
             patch.dict(sys.modules, {"winreg": registry}),
             patch.object(sys, "platform", "win32"),
-            patch.object(sys, "executable", executable),
+            patch.object(sys, "executable", str(Path(temporary) / "SlicerService.exe")),
             patch.object(sys, "frozen", True, create=True),
         ):
+            executable = Path(temporary) / "Mobile Slicer Helper.exe"
+            executable.touch()
             self.assertFalse(desktop_login.enabled())
             desktop_login.configure(True)
             self.assertTrue(desktop_login.enabled())
@@ -108,6 +115,18 @@ class DesktopLoginTest(unittest.TestCase):
 
     def test_development_build_cannot_change_login(self):
         with patch.object(sys, "frozen", False, create=True), patch.object(desktop_login, "_file") as path:
+            with self.assertRaises(RuntimeError):
+                desktop_login.configure(True)
+            path.assert_not_called()
+
+    def test_missing_public_executable_cannot_enable_login(self):
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            patch.object(sys, "executable", str(Path(temporary) / "SlicerService")),
+            patch.object(sys, "frozen", True, create=True),
+            patch.object(desktop_login, "_file") as path,
+        ):
+            self.assertFalse(desktop_login.available())
             with self.assertRaises(RuntimeError):
                 desktop_login.configure(True)
             path.assert_not_called()

@@ -1,7 +1,7 @@
 """Run the Mobile Slicer desktop helper and its isolated native worker."""
 
 import argparse
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, ExitStack
 from functools import partial
 from http.client import HTTPSConnection
 from ipaddress import IPv4Address
@@ -252,16 +252,18 @@ class Runtime:
         self.discovery = None if loopback_only else Discovery(self.name, self.port, self.fingerprint)
 
     def close(self):
+        if self.discovery is not None:
+            self.discovery.stopping.set()
         try:
-            if self.discovery is not None:
-                self.discovery.close()
-        finally:
             self.server.shutdown()
             self.thread.join()
+            self.server.server_close()
+        finally:
             try:
-                self.server.server_close()
-            finally:
                 self.jobs.close()
+            finally:
+                if self.discovery is not None:
+                    self.discovery.close()
 
     def progress(self):
         with self.jobs.lock:
@@ -317,11 +319,16 @@ def self_test(payload):
             request("GET", "/v1/health", 401, token=token)
 
 
-def ui_test(payload):
-    from desktop_ui import show
+def control_mode(payload, root, port, *, synthetic=False):
+    from desktop_control import serve, standard_streams
 
-    with tempfile.TemporaryDirectory(prefix="mobile-slicer-ui-test-") as temporary:
-        return show(lambda: running(payload, Path(temporary), 0, loopback_only=True), ui_test=True)
+    with ExitStack() as stack:
+        stdin, stdout = stack.enter_context(standard_streams())
+        if synthetic:
+            temporary = stack.enter_context(tempfile.TemporaryDirectory(prefix="mobile-slicer-control-test-"))
+            root = Path(temporary)
+        runtime = stack.enter_context(running(payload, root, port, loopback_only=synthetic))
+        return serve(runtime, stdin, stdout, synthetic=synthetic)
 
 
 def main():
@@ -332,11 +339,11 @@ def main():
         return 0
 
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    modes = parser.add_mutually_exclusive_group()
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--control", action="store_true", help="run under the local graphical controller")
+    modes.add_argument("--control-test", action="store_true", help="exercise the control pipe with temporary state")
     modes.add_argument("--self-test", action="store_true", help="run a private loopback HTTPS test")
-    modes.add_argument("--ui-test", action="store_true", help="exercise the graphical interface with temporary state")
     modes.add_argument("--headless", action="store_true", help="run without a graphical interface")
-    modes.add_argument("--background", action="store_true", help="start with the status window minimized")
     parser.add_argument("--payload", type=Path, help="use a staged payload for development")
     parser.add_argument("--state-dir", type=Path, help="use a separate helper state directory")
     parser.add_argument("--port", type=int, default=0, help="HTTPS port (default: an available port)")
@@ -356,24 +363,19 @@ def main():
         if sys.stdout is not None:
             print("Mobile Slicer Helper self-test passed.", flush=True)
         return 0
-    if args.ui_test:
-        result = ui_test(Payload(payload))
-        if result == 0 and sys.stdout is not None:
-            print("Mobile Slicer Helper UI test passed.", flush=True)
-        return result
+    if args.control_test:
+        return control_mode(Payload(payload), None, 0, synthetic=True)
     root = args.state_dir or state_directory()
-    if args.headless:
-        stopping = threading.Event()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, lambda *_: stopping.set())
-        with running(Payload(payload), root, args.port) as runtime:
-            if sys.stdout is not None:
-                print(f"Mobile Slicer Helper listening on port {runtime.port}.", flush=True)
-            stopping.wait()
-        return 0
-    from desktop_ui import show
-
-    return show(lambda: running(Payload(payload), root, args.port), args.background)
+    if args.control:
+        return control_mode(Payload(payload), root, args.port)
+    stopping = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stopping.set())
+    with running(Payload(payload), root, args.port) as runtime:
+        if sys.stdout is not None:
+            print(f"Mobile Slicer Helper listening on port {runtime.port}.", flush=True)
+        stopping.wait()
+    return 0
 
 
 if __name__ == "__main__":

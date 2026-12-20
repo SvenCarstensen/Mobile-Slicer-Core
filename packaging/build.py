@@ -1,6 +1,7 @@
 """Freeze the helper on the target OS and verify the assembled program before packaging."""
 import argparse
 import hashlib
+import runpy
 from importlib.metadata import distributions
 import json
 import os
@@ -17,6 +18,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "Mobile Slicer Helper"
 BUNDLE = "de.appcreation.mobileslicer.helper"
+SERVICE = "slicer-service"
+EXE = ".exe" if os.name == "nt" else ""
 VERSION = (ROOT / "VERSION").read_text().strip()
 BUILD = ROOT / "Build"
 ARTIFACTS = ROOT / "Artifacts"
@@ -113,6 +116,7 @@ def package_mac(app):
     metadata = plistlib.loads(info.read_bytes())
     version, build = VERSION.split("+")
     metadata.update(CFBundleShortVersionString=version, CFBundleVersion=build,
+                    CFBundleName=NAME, CFBundleDisplayName=NAME, CFBundleExecutable=NAME,
                     NSBonjourServices=["_mobileslicer._tcp"],
                     NSLocalNetworkUsageDescription="Connect your iPad to this computer for local slicing.")
     info.write_bytes(plistlib.dumps(metadata))
@@ -127,19 +131,40 @@ def package_mac(app):
     return artifact
 
 
+def build_frontend(output):
+    manifest = ROOT / "desktop/Cargo.toml"
+    if not re.search(r'(?m)^version = "' + re.escape(VERSION) + '"$', manifest.read_text()):
+        raise ValueError("Desktop and Core package versions disagree.")
+    env = dict(os.environ, CARGO_TARGET_DIR=str(BUILD / "rust-ui"))
+    if sys.platform == "win32":
+        from PyInstaller.building.icon import normalize_icon_type
+        env["MOBILE_SLICER_WIN_ICON"] = str(normalize_icon_type(
+            str(ROOT / "resources/desktop/helper.png"), ("ico",), "ico", str(output)))
+    for mode in ("test", "build"):
+        subprocess.run(["cargo", mode, "--manifest-path", manifest, "--release", "--locked"],
+                       cwd=ROOT, env=env, check=True)
+    collect = runpy.run_path(str(ROOT / "packaging/rust_notices.py"))["collect"]
+    collect(output / "rust-notices")
+    return BUILD / "rust-ui/release" / ("mobile-slicer-helper" + EXE)
+
+
 def freeze(args):
     with tempfile.TemporaryDirectory(prefix="helper-", dir=BUILD) as temp:
         output = Path(temp)
+        frontend = args.frontend or build_frontend(output)
         payload = output / "payload"
         stage(payload, args.source)
+        notices = (BUILD if args.frontend else output) / "rust-notices"
+        if not (notices / "crates.json").is_file():
+            raise ValueError("Missing Rust component notices")
+        shutil.copytree(notices, payload / "licenses/rust")
         binaries = [args.engine.resolve()]
         if sys.platform == "win32":
             binaries = sorted(args.engine.parent.resolve().glob("*.dll"))
         cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--clean",
-               "--name", NAME, "--specpath", output, "--distpath", output / "dist", "--workpath", output / "work",
-               "--paths", ROOT / "server", "--collect-all", "zeroconf", "--hidden-import", "PIL._tkinter_finder",
-               "--hidden-import", "PIL._imagingtk", "--hidden-import", "pystray." +
-               {"linux": "_xorg", "darwin": "_darwin", "win32": "_win32"}[sys.platform],
+               "--name", SERVICE, "--specpath", output, "--distpath", output / "dist", "--workpath", output / "work",
+               "--paths", ROOT / "server", "--collect-all", "zeroconf",
+               "--exclude-module", "tkinter", "--exclude-module", "PIL",
                "--add-data", f"{payload}:payload"]
         for binary in binaries:
             cmd.extend(["--add-binary", f"{binary}:payload/engine"])
@@ -155,13 +180,17 @@ def freeze(args):
         if sys.platform == "darwin":
             cmd.extend(["--windowed", "--osx-bundle-identifier", BUNDLE])
         if sys.platform == "win32":
-            cmd.extend(["--windowed", "--manifest", ROOT / "packaging/windows.manifest"])
+            cmd.extend(["--console", "--manifest", ROOT / "packaging/windows.manifest"])
         cmd.append(ROOT / "server/desktop.py")
         subprocess.run(cmd, check=True, cwd=ROOT)
-        app = output / "dist" / NAME
+        app = output / "dist" / SERVICE
         if sys.platform == "darwin":
-            artifact = package_mac(app.with_suffix(".app"))
+            bundle = output / "dist" / (NAME + ".app")
+            app.with_suffix(".app").rename(bundle)
+            shutil.copy2(frontend, bundle / "Contents/MacOS" / NAME)
+            artifact = package_mac(bundle)
         elif sys.platform == "win32":
+            shutil.copy2(frontend, app / (NAME + EXE))
             check(app / (NAME + ".exe"))
             check(app / (NAME + ".exe"), "--ui-test")
             prefix = "Mobile-Slicer-Helper-" + VERSION + "-windows-x64"
@@ -169,6 +198,7 @@ def freeze(args):
                             f"/O{ARTIFACTS}", f"/F{prefix}", ROOT / "packaging/helper.iss"], check=True)
             artifact = ARTIFACTS / (prefix + ".exe")
         elif sys.platform == "linux":
+            shutil.copy2(frontend, app / NAME)
             check(app / NAME)
             arch = {"aarch64": "arm64", "x86_64": "amd64"}[platform.machine()]
             artifact = package_linux(app, output, arch)
@@ -183,6 +213,7 @@ def freeze(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", type=Path, required=True)
+    parser.add_argument("--frontend", type=Path, help="Prebuilt Rust executable from the Linux packaging stage")
     parser.add_argument("--source", type=Path, default=BUILD / "slicer-source.tar.gz")
     args = parser.parse_args()
     if not args.engine.is_file() or not args.source.is_file():

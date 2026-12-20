@@ -9,6 +9,7 @@ on:
         default: all
 env:
   PYTHONUTF8: "1"
+  RUSTUP_TOOLCHAIN: "1.99.1"
 permissions:
   contents: read
 jobs:
@@ -39,7 +40,9 @@ jobs:
           docker build -f packaging/Linux.Dockerfile --output type=local,dest=Artifacts/ .
       - name: Set up desktop build tools
         if: runner.os != 'Linux'
-        run: python -m pip install -r packaging/requirements.txt
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          python -m pip install -r packaging/requirements.txt
       - name: Compile and verify Apple Silicon installer
         if: runner.os == 'macOS'
         run: |

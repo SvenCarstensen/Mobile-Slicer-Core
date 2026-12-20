@@ -2,7 +2,9 @@
 
 An independent, unofficial project. Not affiliated with or endorsed by OrcaSlicer or Bambu Lab.
 
-This repository contains the AGPL-3.0 slicing engine integration, desktop helper builds, Docker service and Android engine for [Mobile Slicer](https://github.com/SvenCarstensen/Mobile-Slicer). The Flutter client has its own repository. You can build the service without checking out the client.
+This repository contains the AGPL-3.0 slicing engine integration, desktop helper builds, Docker service and Android engine for [Mobile Slicer](https://github.com/SvenCarstensen/Mobile-Slicer). The Flutter client has its own repository.
+
+The desktop application is written in Rust. It manages the window, QR codes, pairing controls and the lifetime of a bundled service over private pipes. The HTTPS API and worker share Python code with Docker. The native OrcaSlicer engine and its integration remain in C++. Each installer includes the runtime and engine. You can build the service without checking out the client.
 
 - **Desktop users** can run the engine directly on a computer on their home network. See the [desktop helper guide](server/desktop-helpers.md) for the release checks and target platforms. Development builds are not signed releases.
 - **Server and NAS users** can follow the [Docker installation guide](server/README.md).

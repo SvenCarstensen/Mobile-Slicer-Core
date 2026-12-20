@@ -13,7 +13,7 @@ These are development builds. A public release still needs platform checks and s
 
 If the name is missing, open **Connect iPad** on the computer. Choose the address of the home network if several are listed. Tap **Scan pairing QR code** on your iPad and point the camera at the computer. Confirm the matching code as above. Guest Wi-Fi and client isolation can block both methods. Use a network that permits the two devices to communicate. No router port forwarding is required.
 
-Closing the status window leaves the helper running. Restore it from the menu bar, tray or taskbar. **Start at login** is optional and applies to the signed-in user. Select **Stop helper and exit** before shutting down or uninstalling. To revoke access, choose a device under **Connected devices** and click **Remove device**. A new computer or a changed identity requires a fresh pairing.
+Closing the status window leaves the helper running. Restore it from the Dock or taskbar. **Start at login** is optional and applies to the signed-in user. Select **Stop helper and exit** before shutting down or uninstalling. To revoke access, choose a device under **Connected devices** and click **Remove device**. A new computer or a changed identity requires a fresh pairing.
 
 ## Installer targets
 
@@ -23,7 +23,7 @@ Closing the status window leaves the helper running. Restore it from the menu ba
 | Windows x64 | `.exe` per-user installer | Use the Start menu or launch from the installer |
 | Ubuntu 24.04 desktop, amd64 or arm64 | `.deb` | Install with the graphical package manager, then open the applications menu |
 
-Each package contains its own engine, worker, runtime, native libraries, fonts, profiles, translations, notices and corresponding source archive. Installation and use require no additional slicer, Docker, separately installed Python, account or public server. An active desktop session and a reachable private IPv4 network are required for the graphical workflow. Tray availability depends on the Linux desktop. Windows and macOS distribution builds need separate release signing. This repository's builds are for testing.
+Each package contains its own engine, worker, runtime, native libraries, fonts, profiles, translations, notices and corresponding source archive. Installation and use require no additional slicer, Docker, separately installed Python or Rust, account or public server. An active desktop session and a reachable private IPv4 network are required for the graphical workflow. Windows and macOS distribution builds need separate release signing. This repository's builds are for testing.
 
 ## Connection and storage
 
