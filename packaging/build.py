@@ -206,7 +206,9 @@ def freeze(args):
             raise ValueError("Unsupported operating system")
         with artifact.open("rb") as file:
             digest = hashlib.file_digest(file, "sha256").hexdigest()
-        artifact.with_suffix(artifact.suffix + ".sha256").write_text(f"{digest}  {artifact.name}\n")
+        artifact.with_suffix(artifact.suffix + ".sha256").write_text(
+            f"{digest}  {artifact.name}\n", encoding="utf-8", newline="\n",
+        )
         print("Created", artifact)
 
 
