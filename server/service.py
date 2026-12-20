@@ -45,18 +45,48 @@ def _worker_env(root):
 
 def _open_regular(path, *, dir_fd=None):
     if os.name == "nt":
-        before = Path(path).lstat()
-        if not _is_regular(before):
-            raise OSError("Expected a regular file.")
-        descriptor = os.open(path, os.O_RDONLY | os.O_BINARY)
+        descriptor = _open_windows_file(path)
     else:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
     file = os.fdopen(descriptor, "rb")
     info = os.fstat(file.fileno())
-    if not _is_regular(info) or (os.name == "nt" and not os.path.samestat(before, info)):
+    if not _is_regular(info):
         file.close()
         raise OSError("Expected a regular file.")
     return file, info.st_size
+
+
+def _open_windows_file(path):
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    absolute = str(Path(path).absolute())
+    if not absolute.startswith("\\\\?\\"):
+        absolute = "\\\\?\\UNC\\" + absolute[2:] if absolute.startswith("\\\\") else "\\\\?\\" + absolute
+    read_access = 0x80000000
+    shared_read_write_delete = 0x00000007
+    open_existing = 3
+    open_reparse_point = 0x00200000
+    # Open the final component without following a reparse point. Allow a job
+    # to be deleted while a stream still holds its own read handle.
+    handle = kernel.CreateFileW(
+        absolute, read_access, shared_read_write_delete, None, open_existing, open_reparse_point, None,
+    )
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        kernel.CloseHandle(handle)
+        raise
 
 
 def _is_reparse_point(info):

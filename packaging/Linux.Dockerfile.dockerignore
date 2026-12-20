@@ -1,0 +1,14 @@
+**
+!VERSION
+!LICENSE
+!LICENSING.md
+!server/*.py
+!server/fields.json
+!packaging/*.py
+!packaging/requirements.txt
+!resources/assets/profiles/*.json
+!resources/assets/l10n/*.json
+!resources/assets/licenses/*.txt
+!Vendor/OrcaSlicer/resources/fonts/NanumGothic-Bold.ttf
+!Vendor/OrcaSlicer/resources/fonts/OFL.txt
+!Build/slicer-source.tar.gz
