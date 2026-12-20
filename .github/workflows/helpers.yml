@@ -69,8 +69,12 @@ jobs:
           $installer = Get-ChildItem Artifacts\*.exe
           $result = Start-Process $installer.FullName -ArgumentList '/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES' -PassThru -Wait
           if ($result.ExitCode) { exit $result.ExitCode }
-          $check = Start-Process "$env:LOCALAPPDATA\Programs\Mobile Slicer Helper\Mobile Slicer Helper.exe" -ArgumentList '--self-test' -PassThru -Wait
-          exit $check.ExitCode
+          $app = "$env:LOCALAPPDATA\Programs\Mobile Slicer Helper\Mobile Slicer Helper.exe"
+          foreach ($mode in '--self-test', '--ui-test') {
+            $check = Start-Process $app -ArgumentList $mode -PassThru -Wait
+            if ($check.ExitCode) { exit $check.ExitCode }
+            Write-Host "Installed Windows helper passed $mode"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Mobile-Slicer-Helper-${{ matrix.target }}

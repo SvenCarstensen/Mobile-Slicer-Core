@@ -31,4 +31,4 @@ Name: "{autoprograms}\Mobile Slicer Helper"; Filename: "{app}\Mobile Slicer Help
 Filename: "{app}\Mobile Slicer Helper.exe"; Description: "{cm:LaunchProgram,Mobile Slicer Helper}"; Flags: nowait postinstall skipifsilent
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "de.appcreation.mobileslicer.helper"; ValueType: none; Flags: dontcreatekey uninstallDeleteValue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "de.appcreation.mobileslicer.helper"; ValueType: none; Flags: dontcreatekey uninsdeletevalue
