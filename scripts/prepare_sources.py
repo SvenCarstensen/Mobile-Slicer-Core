@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare the pinned OrcaSlicer engine without modifying the upstream checkout."""
 import argparse
+import json
 from pathlib import Path
 import re
 import shutil
@@ -17,10 +18,17 @@ destination = root / 'Build/orca-engine-source'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--upstream-commit', help='OrcaSlicer source revision for a checkout without Git metadata')
 args = parser.parse_args()
-commit = args.upstream_commit or subprocess.check_output(
-    ['git', '-C', str(upstream), 'rev-parse', 'HEAD'], text=True,
-).strip()
-if not re.fullmatch(r'[0-9a-f]{40}', commit):
+commit = args.upstream_commit
+if not commit and not (upstream / '.git').exists() and (root / 'revisions.json').is_file():
+    # The helper's source offer contains the dependencies without Git metadata.
+    recorded = json.loads((root / 'revisions.json').read_bytes())
+    catalog = json.loads((root / 'resources/assets/profiles/sources.json').read_bytes())
+    commit = recorded.get('Vendor/OrcaSlicer')
+    if commit != catalog['commit'] or recorded.get('Vendor/BambuStudio') != catalog['supplementalSource']['commit']:
+        parser.error('the source archive and catalog revisions do not match')
+elif not commit:
+    commit = subprocess.check_output(['git', '-C', str(upstream), 'rev-parse', 'HEAD'], text=True).strip()
+if not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
     parser.error('the OrcaSlicer source revision must be a full Git commit hash')
 marker = destination / '.upstream-commit'
 if not marker.exists() or marker.read_text() != commit:

@@ -1,89 +1,39 @@
-# Mobile Slicer desktop helpers
+# Mobile Slicer Helper
 
-Mobile Slicer is an independent, unofficial project. This document defines the
-planned desktop packages for people who want to install an ordinary application
-and slice on their home network. The helper runs the engine directly on the
-computer. The existing [Docker service](README.md) remains an alternative for
-people who manage a server or NAS. A household only needs one of these options.
+Mobile Slicer is an independent, unofficial project. The helper lets an iPad use a computer on the home network for slicing. It runs OrcaSlicer 2.5.4 inside a local worker and returns the result to the tablet. You only need one helper or [Docker server](README.md) per trusted household.
 
-## What users should be able to do
+These are development builds. A public release still needs platform checks and signing. The iPad discovery flow is available in the [client source](https://github.com/SvenCarstensen/Mobile-Slicer) and may be newer than the TestFlight version.
 
-1. Install one complete package on a supported Mac, Windows PC or Linux host.
-   The installer starts the local slicing service and shows when it is ready.
-2. Open Mobile Slicer on the iPad. Select the discovered computer and confirm
-   the connection once. If several computers are present, choose one by name.
-3. Pick a printer profile, import a model, tap **Slice** and inspect the layers
-   on the iPad. The computer runs the job in the background. Users can close
-   the helper window and leave the computer unattended.
+## Connect an iPad
 
-The host must be awake and reachable from the iPad on the local network.
-Neither installation from the complete package nor first use may require
-internet access, a cloud account, a connected printer, a command line or
-separately installed software. No router changes, domain name, manually
-installed certificate or configuration file should be necessary. Explain
-any operating system prompt for local network access in the app.
+1. Install the package for your computer and open **Mobile Slicer Helper**. Allow access on your private network. Keep the computer awake.
+2. Connect your iPad to the same home network. Choose **Find a computer**, allow local network access and tap the computer's name.
+3. On the computer, open **Connect iPad**. Compare the six digits on both screens. Select the matching request and choose **Confirm matching code**. Decline unexpected requests. Codes expire after two minutes.
+4. Choose a printer on the iPad, import a model and tap **Slice**. The computer displays the progress. Inspect the result on your tablet.
 
-## First use and everyday controls
+If the name is missing, open **Connect iPad** on the computer. Choose the address of the home network if several are listed. Tap **Scan pairing QR code** on your iPad and point the camera at the computer. Confirm the matching code as above. Guest Wi-Fi and client isolation can block both methods. Use a network that permits the two devices to communicate. No router port forwarding is required.
 
-- Offer **Connect a computer** first. Show the Mac, Windows and Linux download
-  choices and use the computer's familiar name in the list. Keep manual server
-  settings under **Advanced** for existing Docker installations.
-- On the computer, show **Ready to connect** with a **Connect iPad** button.
-  Let both devices display the same short confirmation code. Once the user
-  approves the match, reconnect automatically on later visits. Never ask
-  the user to enter an IP address, port, access token or certificate.
-- Show **Ready**, **Slicing** with progress, and **Connected devices** in a
-  small status window. Make it clear that closing the window keeps the helper
-  running. Provide separate actions to stop the service and remove a device.
-- If the computer is unreachable, offer **Try again** and **Scan QR code**.
-  Explain how to wake the computer, check the home network or grant local
-  network access. Preserve unsaved work when the connection drops.
-- Provide the setup, status and recovery text in English, German, French
-  and Spanish, matching the app's language choices.
+Closing the status window leaves the helper running. Restore it from the menu bar, tray or taskbar. **Start at login** is optional and applies to the signed-in user. Select **Stop helper and exit** before shutting down or uninstalling. To revoke access, choose a device under **Connected devices** and click **Remove device**. A new computer or a changed identity requires a fresh pairing.
 
-## Packaging contract
+## Installer targets
 
-Build each installer from Mobile-Slicer-Core alone. Keep the service version,
-native engine, resources, dependency manifests, license notices, test models
-and package build recipes in Core. The mobile app repository is a protocol
-client and is unnecessary for building or running the helper.
+| Platform | Package | How to start |
+| --- | --- | --- |
+| macOS, Apple Silicon | `.pkg` | Open Mobile Slicer Helper from Applications |
+| Windows x64 | `.exe` per-user installer | Use the Start menu or launch from the installer |
+| Ubuntu 24.04 desktop, amd64 or arm64 | `.deb` | Install with the graphical package manager, then open the applications menu |
 
-| Target | Installer and background operation |
-| --- | --- |
-| macOS | Signed and notarized package with a background service and a menu bar control |
-| Windows | Signed installer with a background service and a notification area control |
-| Linux | Complete packages for explicitly supported distribution versions and architectures, with a service that can run without a desktop session |
+Each package contains its own engine, worker, runtime, native libraries, fonts, profiles, translations, notices and corresponding source archive. Installation and use require no additional slicer, Docker, separately installed Python, account or public server. An active desktop session and a reachable private IPv4 network are required for the graphical workflow. Tray availability depends on the Linux desktop. Windows and macOS distribution builds need separate release signing. This repository's builds are for testing.
 
-Include the OrcaSlicer engine, isolated job worker, transitive libraries,
-runtime, fonts, printer, filament and process catalogs, translations and
-setting definitions. Resolve resources relative to the installed package.
-Use only OS components available by default on each supported target.
-Include a private runtime if the implementation uses Python. Never invoke
-a system Python, Docker, OrcaSlicer desktop, a package manager or a download
-to complete the installation or process a job.
+## Connection and storage
 
-The service starts again after a reboot, retains authorized devices across
-updates and reports readiness only after loading the engine and required
-assets. A sleeping or disconnected host must produce a clear message on
-the iPad. Never redirect jobs to an internet service.
+The helper advertises `_mobileslicer._tcp.local.` via Bonjour on private IPv4 interfaces. The advertisement carries the service endpoint, protocol version and SHA-256 TLS certificate fingerprint. A QR code carries equivalent connection information. Neither contains a bearer token. A new pairing uses `POST /v1/pair/start` and polls `GET /v1/pair/status` for one-time approval. The iPad checks the certificate fingerprint, saves the paired identity and token in Keychain, and can find the computer again after an address or port change.
 
-## Local connections
+The helper stores its private TLS identity and authorized device records under the signed-in user's application data. Keep them private. Revoke a lost device in the helper. Paired users share a trusted slicing service. Use a different installation for separate trust domains. The [job API](README.md#protocol-and-source) matches the Docker service. The helper exposes the corresponding source at `GET /v1/source`. Models, tokens and local identity files are excluded from that archive.
 
-Use the existing versioned HTTP API over locally terminated TLS. Include
-service discovery in the package where the OS does not provide it. Advertise
-only the service name, protocol and endpoint on local interfaces. Discovery
-alone never authorizes a client.
+## Build and verification
 
-Provide a one-time pairing flow that verifies the helper identity and lets the
-user confirm a new device. Support a QR code from the helper for networks
-where discovery is unavailable. A headless installation needs an equivalent
-local pairing option. Keep credentials out of advertisements, URLs and logs.
-Remember the paired identity across address changes, support revocation and
-require new confirmation after an unexpected identity change.
-
-The iPad client needs discovery, pairing and server identity verification in
-addition to the current manual server settings. Preserve existing Docker
-connections. Keep local slicing available in the single Android app.
+Follow the [build instructions](../packaging/README.md) and the [isolated iPad integration test](tests/ipad-discovery.md). The optional `--headless` mode is for test hosts with an existing pairing. New users should pair in the graphical interface.
 
 ## Release checks
 

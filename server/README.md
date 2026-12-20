@@ -73,8 +73,8 @@ docker compose exec -T slicer python3 -B /opt/server/smoke_test.py --dense-cube 
 Use the project revision matching the app and initialize the two pinned submodules. An extracted `/v1/source` archive already includes the required upstream input files. Enter its `mobile-slicer` directory and skip the Git commands in that case. The source build requires internet access, Docker BuildKit with the local Docker image store, and extra resources to compile C++.
 
 ```sh
-git clone https://github.com/SvenCarstensen/Mobile-Slicer.git
-cd Mobile-Slicer
+git clone https://github.com/SvenCarstensen/Mobile-Slicer-Core.git
+cd Mobile-Slicer-Core
 git submodule update --init Vendor/OrcaSlicer Vendor/BambuStudio
 ./server/install.sh
 cd server

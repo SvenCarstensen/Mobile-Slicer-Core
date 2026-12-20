@@ -48,9 +48,10 @@ def stage(dest, archive):
     shutil.copyfile(RES / "fonts/OFL.txt", licenses / "NanumGothic-OFL.txt")
     shutil.copyfile(ROOT / "LICENSE", licenses / "AGPL-3.0.txt")
     shutil.copyfile(ROOT / "LICENSING.md", licenses / "LICENSING.md")
-    pylicense = Path(os.__file__).parent / "LICENSE.txt"
-    if pylicense.is_file():
-        shutil.copyfile(pylicense, licenses / "Python.txt")
+    for folder in (Path(os.__file__).parent, Path(sys.base_prefix), Path(sys.base_prefix) / "lib"):
+        if (folder / "LICENSE.txt").is_file():
+            shutil.copyfile(folder / "LICENSE.txt", licenses / "Python.txt")
+            break
     if sys.platform == "linux":
         for notice in Path("/usr/share/doc").glob("*/copyright"):
             if notice.is_file():
@@ -72,14 +73,14 @@ def stage(dest, archive):
     shutil.copyfile(archive, dest / "slicer-source.tar.gz")
 
 
-def check(executable):
+def check(executable, mode="--self-test"):
     """Run from a blank profile with no command-line tools on PATH."""
     with tempfile.TemporaryDirectory() as home:
         env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "SYSTEMROOT", "LANG") if k in os.environ}
         for k in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TMP", "TEMP", "TMPDIR",
                   "XDG_DATA_HOME", "XDG_CONFIG_HOME", "PATH"):
             env[k] = home
-        subprocess.run([executable, "--self-test"], env=env, cwd=home, stdin=subprocess.DEVNULL,
+        subprocess.run([executable, mode], env=env, cwd=home, stdin=subprocess.DEVNULL,
                        timeout=210, check=True)
 
 
@@ -88,6 +89,7 @@ def package_linux(app, output, arch):
     base.mkdir()
     folder = base / "opt/mobile-slicer-helper"
     shutil.copytree(app, folder, symlinks=True)
+    shutil.copyfile(ROOT / "resources/desktop/helper.png", folder / "helper.png")
     meta = base / "DEBIAN"
     meta.mkdir()
     (meta / "control").write_text(
@@ -99,6 +101,7 @@ def package_linux(app, output, arch):
     (desktop / "mobile-slicer-helper.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=Mobile Slicer Helper\n"
         'Exec="/opt/mobile-slicer-helper/Mobile Slicer Helper"\n'
+        "Icon=/opt/mobile-slicer-helper/helper.png\n"
         "Categories=Utility;\nTerminal=false\nStartupNotify=true\n")
     artifact = ARTIFACTS / f"Mobile-Slicer-Helper-{VERSION}-linux-{arch}.deb"
     subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "-z3", "--build", base, artifact], check=True)
@@ -117,6 +120,7 @@ def package_mac(app):
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", app], check=True)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     check(app / "Contents/MacOS" / NAME)
+    check(app / "Contents/MacOS" / NAME, "--ui-test")
     artifact = ARTIFACTS / f"Mobile-Slicer-Helper-{VERSION}-macos-{platform.machine()}.pkg"
     subprocess.run(["pkgbuild", "--component", app, "--install-location", "/Applications",
                     "--identifier", BUNDLE, "--version", version + "." + build, artifact], check=True)
@@ -133,10 +137,14 @@ def freeze(args):
             binaries = sorted(args.engine.parent.resolve().glob("*.dll"))
         cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--clean",
                "--name", NAME, "--specpath", output, "--distpath", output / "dist", "--workpath", output / "work",
-               "--paths", ROOT / "server", "--collect-all", "zeroconf", "--collect-submodules", "pystray",
+               "--paths", ROOT / "server", "--collect-all", "zeroconf", "--hidden-import", "PIL._tkinter_finder",
+               "--hidden-import", "PIL._imagingtk", "--hidden-import", "pystray." +
+               {"linux": "_xorg", "darwin": "_darwin", "win32": "_win32"}[sys.platform],
                "--add-data", f"{payload}:payload"]
         for binary in binaries:
             cmd.extend(["--add-binary", f"{binary}:payload/engine"])
+        if sys.platform in ("win32", "darwin"):
+            cmd.extend(["--icon", ROOT / "resources/desktop/helper.png"])
         if sys.platform == "linux":
             # PyInstaller assumes a desktop with system graphics libraries. The
             # OpenCV bridge needs these even when slicing with no display.
@@ -155,6 +163,7 @@ def freeze(args):
             artifact = package_mac(app.with_suffix(".app"))
         elif sys.platform == "win32":
             check(app / (NAME + ".exe"))
+            check(app / (NAME + ".exe"), "--ui-test")
             prefix = "Mobile-Slicer-Helper-" + VERSION + "-windows-x64"
             subprocess.run(["iscc", f"/DInputDir={app}", f"/DRelease={VERSION.split('+')[0]}",
                             f"/O{ARTIFACTS}", f"/F{prefix}", ROOT / "packaging/helper.iss"], check=True)

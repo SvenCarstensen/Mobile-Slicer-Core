@@ -1,6 +1,8 @@
 name: Windows native engine
 on:
   workflow_dispatch:
+env:
+  PYTHONUTF8: "1"
 permissions:
   contents: read
 jobs:
