@@ -83,7 +83,19 @@ runs:
       with:
         key: ${{ steps.fingerprint.outputs.key }}-bridge-${{ hashFiles('Core/**', 'scripts/prepare_sources.py', 'VERSION') }}
         path: Build/windows-x64/runtime
+    # Keep the prepared upstream sources with their timestamps. CMake runs
+    # again on every retry and Ninja invalidates objects if flags changed.
+    - name: Restore intermediate objects from a failed Windows link
+      if: steps.bridge.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v4
+      id: objects
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}-link-${{ hashFiles('Core/**', '!Core/CMakeLists.txt', 'scripts/prepare_sources.py', 'VERSION') }}
+        path: |
+          Build/orca-engine-source
+          Build/windows-x64/orca-engine
     - name: Compile the Windows bridge and stage runtime DLLs
+      id: compile_bridge
       if: steps.bridge.outputs.cache-hit != 'true'
       shell: cmd
       working-directory: ${{ github.workspace }}
@@ -94,6 +106,21 @@ runs:
         call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
         if errorlevel 1 exit /b 1
         python scripts\build_desktop_windows.py --stage bridge --jobs "%BUILD_JOBS%"
+    - name: Log linker inputs for diagnosis
+      if: failure() && steps.compile_bridge.outcome == 'failure'
+      shell: pwsh
+      run: |
+        Get-ChildItem Build/windows-x64/deps/install/usr/local/lib -Filter '*boost*.lib' -Name
+        $response = 'Build/windows-x64/orca-engine/CMakeFiles/PlateBambuBridge.rsp'
+        if (Test-Path $response) { Get-Content $response }
+    - name: Keep intermediate objects when final linking fails
+      if: failure() && steps.compile_bridge.outcome == 'failure' && steps.objects.outputs.cache-hit != 'true' && hashFiles('Build/windows-x64/orca-engine/libslic3r.lib') != ''
+      uses: actions/cache/save@v4
+      with:
+        key: ${{ steps.objects.outputs.cache-primary-key }}
+        path: |
+          Build/orca-engine-source
+          Build/windows-x64/orca-engine
     - name: Keep the bridge across installer-only changes
       if: steps.bridge.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
