@@ -40,6 +40,8 @@ else()
 endif()
 if(WIN32)
   set(Boost_USE_STATIC_LIBS ON)
+  # CGAL selects Boost linkage independently when it enables MSVC auto-linking.
+  set(CGAL_Boost_USE_STATIC_LIBS ON CACHE BOOL "Link CGAL against the static Boost libraries" FORCE)
 endif()
 find_package(Boost ${MOBILE_BOOST_VERSION} REQUIRED COMPONENTS system filesystem thread locale regex date_time iostreams log log_setup nowide)
 find_package(TBB REQUIRED)
