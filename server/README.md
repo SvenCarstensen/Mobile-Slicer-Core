@@ -2,22 +2,44 @@
 
 An independent, self-hosted OrcaSlicer 2.5.4 service for iPad and Android. A tablet sends its model and print settings to the server and downloads the result. The server needs no desktop app, printer connection or Bambu account. Starting a service does not start a print.
 
-## Deploy the prebuilt package on an Intel or AMD NAS
+<a name="deploy-the-prebuilt-package-on-an-intel-or-amd-nas"></a>
 
-Use the **linux/amd64** bundle on a 64-bit x86 Linux server. The host needs Docker Engine with Linux containers, the Docker Compose plugin with `config --environment` and `up --wait`, a POSIX shell, tar, OpenSSL and `sha256sum` or `shasum`. Allow at least 4 GiB of RAM for the service plus memory for the host, and several GB of free storage. Use a private, persistent directory on a local filesystem that supports Unix permissions and hard links. Run commands on the Docker host with the same account each time.
+## Deploy the prebuilt Docker package on a Linux server or NAS
 
-1. Copy the deployment tar and its matching `.tar.sha256` file from a trusted source. Check the digest against the one supplied by the release owner. The checksum verifies file integrity. A checksum delivered with a modified file cannot prove who produced it.
-2. Run the following in the directory containing both files. This example uses build 17. On macOS use `shasum -a 256 -c` in place of `sha256sum -c`.
+Download the archive and matching SHA-256 checksum for your Docker host from the [v0.4.2 release](https://github.com/SvenCarstensen/Mobile-Slicer-Core/releases/tag/v0.4.2). These packages use core revision `4151619`, which appears in the filenames to distinguish them from earlier v0.4.2 builds.
+
+| Docker host | Package | Checksum |
+| --- | --- | --- |
+| Intel or AMD x86-64 (`linux/amd64`) | [Download Docker archive](https://github.com/SvenCarstensen/Mobile-Slicer-Core/releases/download/v0.4.2/Mobile-Slicer-Server-0.4.2-17-core-4151619-linux-amd64.tar) | [Download SHA-256](https://github.com/SvenCarstensen/Mobile-Slicer-Core/releases/download/v0.4.2/Mobile-Slicer-Server-0.4.2-17-core-4151619-linux-amd64.tar.sha256) |
+| 64-bit ARM (`linux/arm64`, AArch64) | [Download Docker archive](https://github.com/SvenCarstensen/Mobile-Slicer-Core/releases/download/v0.4.2/Mobile-Slicer-Server-0.4.2-17-core-4151619-linux-arm64.tar) | [Download SHA-256](https://github.com/SvenCarstensen/Mobile-Slicer-Core/releases/download/v0.4.2/Mobile-Slicer-Server-0.4.2-17-core-4151619-linux-arm64.tar.sha256) |
+
+The host needs Docker Engine with Linux containers, the Docker Compose plugin with `config --environment` and `up --wait`, a POSIX shell, tar, OpenSSL and `sha256sum` or `shasum`. Allow at least 4 GiB of RAM for the service plus memory for the host, and several GB of free storage. Use a private, persistent directory on a local filesystem that supports Unix permissions and hard links. Run commands on the Docker host with the same account each time.
+
+If you already run Mobile Slicer, carry over your settings and token by following the [upgrade instructions](#operation).
+
+Keep both downloaded files in the same directory on the Docker host. Run the commands for your architecture in that directory. If `sha256sum` is unavailable, use `shasum -a 256 -c` in place of `sha256sum -c`.
+
+**Intel or AMD (`linux/amd64`)**
 
 ```sh
-bundle=Mobile-Slicer-Server-0.4.2-17-linux-amd64
+bundle=Mobile-Slicer-Server-0.4.2-17-core-4151619-linux-amd64
 sha256sum -c "$bundle.tar.sha256" &&
   tar -xf "$bundle.tar" &&
   cd "$bundle" &&
   sh install.sh --offline
 ```
 
-3. Check the running service with a real slice. Run this while the server is idle.
+**64-bit ARM (`linux/arm64`)**
+
+```sh
+bundle=Mobile-Slicer-Server-0.4.2-17-core-4151619-linux-arm64
+sha256sum -c "$bundle.tar.sha256" &&
+  tar -xf "$bundle.tar" &&
+  cd "$bundle" &&
+  sh install.sh --offline
+```
+
+Check the running service with a real slice from the installed directory while the server is idle.
 
 ```sh
 docker compose ps
@@ -32,7 +54,7 @@ The default network address is **127.0.0.1:8080** on the host. A physical tablet
 
 ## Connect a tablet
 
-Rebuild both the engine and the service from the same revision for layer events and large painted regions. The authenticated `GET /v1/health` response lists these capabilities under `features`. Before uploading the model, the app checks that the server supports the features used by the job. Older servers still accept ordinary slices.
+The v0.4.2 Docker packages support layer events and large painted regions. The authenticated `GET /v1/health` response lists these capabilities under `features`. Before uploading the model, the app checks that the server supports the features used by the job. Older servers still accept ordinary slices.
 
 - `layer_events` carries a height in units of 0.0001 mm, an event type and, for manual changes, a preview color. The engine selects an allowed command from the printer profile and checks its placement in the resulting G-code.
 - `dense_facet_paint` supports a compact representation for large fills in projects and slices. Each tool can supply the original list of face/value pairs or a string with one state per triangle in mesh order. The character `0` means unpainted. Materials use `1` through `9` and `A` through `G` for slots 1 through 16. The other tools use `1` and `2`.
@@ -104,14 +126,14 @@ docker compose down
 docker compose up -d --no-build --pull never --wait
 ```
 
-- **Update or roll back.** Finish jobs and stop the old deployment with `docker compose down`. Keep that directory intact. Verify and unpack the new release separately, privately copy `.env` and `slicer_token` into it, and run `sh install.sh --offline`. Repeat the smoke test before reconnecting the tablets. For rollback, stop the new deployment and rerun the previous installer in its original directory. For source installations use `sh install.sh` after selecting the desired Git revision and updating its submodules.
+- **Update or roll back.** Finish jobs and stop the old deployment with `docker compose down`. Keep that directory intact. Verify and unpack the new release into a separate directory. Privately copy `.env` and `slicer_token` there. If you use `compose.override.yaml`, copy it too. Then run `sh install.sh --offline` from the new directory. Repeat the smoke test before reconnecting the tablets. For rollback, stop the new deployment and rerun the previous installer in its original directory. For source installations use `sh install.sh` after selecting the desired Git revision and updating its submodules.
 - **Rotate access.** Stop the service and replace the token privately using `(umask 077; openssl rand -hex 32 > slicer_token.new && mv slicer_token.new slicer_token)`. Rerun the installer and update each tablet. Keep the directory, token and settings private. Do not copy them into a deployment package.
 - **Troubleshooting.** Check free memory, the selected architecture and port, file ownership, health and service logs. A 401 response from `/v1/health` without a token is expected. Check host port mapping and reverse-proxy limits when the in-container test passes but the app cannot connect. For older NAS Compose versions that lack the required flags, update the Compose plugin.
 - **Remove.** Run `docker compose down` and retire the private token and settings when they are no longer needed. Images and release archives stay on the host.
 
 One shared token grants access to the whole service. Keep it within one trust domain. A separate worker processes each job. The Compose service has a read-only root filesystem, a 2 GiB temporary filesystem, a 4 GiB memory limit, a 192-process limit and bounded logs. It drops Linux capabilities. One job can run at a time. Individual inputs are limited to 100 MiB, metadata to 32 MiB, total upload and total output files to 256 MiB each, and job execution to 15 minutes. The client requests deletion on completion or cancellation. Abandoned results expire after 15 minutes. Restarts discard active jobs and their temporary storage.
 
-For large meshes, update both the engine image and the server. This revision accepts up to 2,097,150 triangles per slicing job, matching the mobile project limit. Earlier images may reject a mesh above 600,000 triangles on import or above one million on slicing even if the mobile client can display it. The mobile performance notice starting at 500,000 triangles requires no server configuration.
+The v0.4.2 Docker packages accept up to 2,097,150 triangles per slicing job, matching the mobile project limit. Earlier images may reject a mesh above 600,000 triangles on import or above one million on slicing even if the mobile client can display it. The mobile performance notice starting at 500,000 triangles requires no server configuration.
 
 ## Protocol and source
 
